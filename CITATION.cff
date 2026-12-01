@@ -30,6 +30,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24720260
     description: "Version DOI for v0.4.2 (Zenodo)"
+  - type: doi
+    value: 10.5281/zenodo.24731341
+    description: "Version DOI for v0.4.3 (Zenodo)"
 license: GPL-3.0-only
 url: "https://openmvis.com"
 repository-code: "https://github.com/openmvis/openmvis"
