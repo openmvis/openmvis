@@ -6,7 +6,7 @@ authors:
   - family-names: Yang
     given-names: Yulin
     email: contact@openmvis.com
-version: 0.4.2
+version: 0.4.3
 doi: 10.5281/zenodo.24239182
 identifiers:
   - type: doi
@@ -27,6 +27,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24541924
     description: "Version DOI for v0.4.1 (Zenodo)"
+  - type: doi
+    value: 10.5281/zenodo.24720260
+    description: "Version DOI for v0.4.2 (Zenodo)"
 license: GPL-3.0-only
 url: "https://openmvis.com"
 repository-code: "https://github.com/openmvis/openmvis"

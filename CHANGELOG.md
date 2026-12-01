@@ -5,6 +5,11 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.3] — 2026-12-01
+
+Changes since 0.4.2: the dataset downloader works again, and needs no Hugging Face account. No change to any solver;
+the same config gives the same calibration as on 0.4.2.
+
 ### Changed
 
 - The Calibench-VI datasets on Hugging Face (`calibench-vi/datasets`, `calibench-vi/community`) need no account
