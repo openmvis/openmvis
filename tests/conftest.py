@@ -84,6 +84,7 @@ from pathlib import Path as _Path
 _REPO = _Path(__file__).resolve().parent.parent
 _REG_3CAMS = "examples/regression/mvis_4imus_3cams/cam_imu_april_01.yaml"
 _REG_MIC = "examples/regression/tum_vi_mic/cam_imu_mic05.yaml"
+_REG_TUMVI_RAW = "examples/regression/tum_vi_raw/cam_imu_imu1.yaml"
 _REGRESSION = "src/mvis/regression"  # the maintainers' regression engine, not in the public package
 _NEEDS = {  # "<file>::<test name prefix>" (or just "<file>") -> required paths
     "test_camonly_rotation_rad.py::test_cam_stats_extrinsics_list_carries_rot_rad": [_REGRESSION],
@@ -108,6 +109,11 @@ _NEEDS = {  # "<file>::<test name prefix>" (or just "<file>") -> required paths
     "test_result_readers_new_keys.py::test_gen_stats_": ["scripts/regression_report/gen_stats.py"],
     "test_sim_noise.py::test_sim_aruco_grounded_": ["examples/experiments/sim_aruco_grounded.py"],
     "test_sim_subset.py::test_run_subset_": [_REG_3CAMS],
+    "test_twin_from_mvisdb.py::test_capture_keeps_the_save_off": [_REG_TUMVI_RAW],
+    "test_twin_from_mvisdb.py::test_export_tool_builds_the_fixture_from_the_file":
+        ["scripts/export_twin_fixture.py"],
+    "test_twin_from_mvisdb.py::test_twin_regression_takes_a_twin_from_a_stored_run":
+        ["scripts/run_twin_regression.py", _REG_TUMVI_RAW],
 }
 
 

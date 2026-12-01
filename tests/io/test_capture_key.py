@@ -113,4 +113,4 @@ def test_load_ros1_topic_sets_of_one_bag_get_their_own_cache(tmp_path, monkeypat
     ca, _ = cam_imu_loader.load_ros1(str(bag), ["/a"], [], board, cache_dir=str(cache), min_obs=0)
     cb, _ = cam_imu_loader.load_ros1(str(bag), ["/b"], [], board, cache_dir=str(cache), min_obs=0)
     assert ca[0]["cache_path"] != cb[0]["cache_path"]
-    assert len(list(cache.glob("*.mvisdb"))) == 2
+    assert len(list(cache.glob("schema*/*.mvisdb"))) == 2      # in the schema subfolder

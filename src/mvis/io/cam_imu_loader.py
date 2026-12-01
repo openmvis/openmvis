@@ -58,15 +58,66 @@ def _cache(cache_dir, basename, sig):
     dots of the basename become underscores: the cache's ``with_suffix`` used to
     cut ``.bag_<hash>`` off, so every signature of one bag shared one file (the
     ELP and ELP+T265 rows overwrote each other's capture).
+
+    The file lives in a per-schema subfolder of ``cache_dir`` (see
+    ``_schema_cache_dir``), so a checkout with an older schema never opens it.
     """
     if not cache_dir:
         return None
     import hashlib
     from mvis.io.detection_pipeline import _make_cache
-    os.makedirs(cache_dir, exist_ok=True)
     h = hashlib.md5(sig.encode()).hexdigest()[:8]
     stem = str(basename).replace(".", "_")
-    return _make_cache(os.path.join(cache_dir, f"cam_imu_{stem}_{h}"))
+    name = f"cam_imu_{stem}_{h}"
+    folder = _schema_cache_dir(cache_dir)
+    os.makedirs(folder, exist_ok=True)
+    _seed_from_older_cache(cache_dir, folder, name)
+    return _make_cache(os.path.join(folder, name))
+
+
+def _schema_cache_dir(cache_dir, version=None):
+    """Where this code keeps its capture files under ``cache_dir``.
+
+    A checkout whose code is older than a file's schema treats the file as a
+    cache miss, detects again and replaces it, which deletes every run stored
+    in it. Shared cache folders are used by several checkouts at once, so each
+    schema version from 4 on gets its own subfolder; version 3 and older used
+    ``cache_dir`` itself."""
+    from mvis.mvisdb.manager import SCHEMA_VERSION
+    version = SCHEMA_VERSION if version is None else version
+    return os.path.join(cache_dir, f"schema{version}") if version >= 4 else cache_dir
+
+
+def _seed_from_older_cache(cache_dir, folder, name):
+    """Copy the newest older-schema file of this capture into ``folder`` when
+    it has none, so a schema bump costs a copy and not a new detection pass.
+    The older file is left as it is; its thumbnails are linked, not copied."""
+    import sqlite3
+    from mvis.mvisdb.manager import SCHEMA_VERSION
+    dst = os.path.join(folder, name + ".mvisdb")
+    if os.path.exists(dst):
+        return
+    for v in range(SCHEMA_VERSION - 1, 2, -1):
+        src_base = os.path.join(_schema_cache_dir(cache_dir, v), name)
+        if not os.path.exists(src_base + ".mvisdb"):
+            continue
+        tmp = f"{dst}.seed{os.getpid()}"
+        try:
+            src = sqlite3.connect(f"file:{src_base}.mvisdb?mode=ro", uri=True)
+            out = sqlite3.connect(tmp)
+            with out:
+                src.backup(out)
+            out.close(); src.close()
+            os.replace(tmp, dst)                       # atomic: a parallel run sees all or nothing
+            if os.path.isdir(src_base + ".mvisdb.thumbs") and not os.path.lexists(
+                    dst + ".thumbs"):
+                os.symlink(os.path.abspath(src_base + ".mvisdb.thumbs"), dst + ".thumbs")
+            logger.info("capture file copied from %s", src_base + ".mvisdb")
+        except (OSError, sqlite3.Error) as e:
+            logger.warning("could not copy the older capture file %s: %s", src_base, e)
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        return
 
 
 def _stream_store(cache_dir):

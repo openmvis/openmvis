@@ -56,7 +56,7 @@ from mvis.mvisdb.migrations import apply_migrations
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def _schema_sql() -> str:
@@ -124,7 +124,22 @@ def _i64(raw: bytes, shape=-1) -> np.ndarray:
 
 
 class DatabaseManager:
-    """Held ONLY at the edges (cli, regression, scripts, studies, tests)."""
+    """Held ONLY at the edges (cli, regression, scripts, studies, tests).
+
+    ``read_only=True`` is for reading files that must stay as they are (published
+    results, files shared with another checkout): no read changes the file, its
+    folder or its schema, and ``save`` raises. It assumes nobody replaces or
+    checkpoints the file during the read.
+
+    ``shared=True`` (with ``read_only``) is for a file other processes may be
+    writing right now, such as a shared detection cache: the read takes part
+    in sqlite's locking, so it is safe next to a writer, and may leave the
+    ``-wal`` / ``-shm`` side files in the folder. The file itself and its
+    schema still stay as they are."""
+
+    def __init__(self, read_only: bool = False, shared: bool = False):
+        self.read_only = read_only
+        self.shared = shared
 
     # ── connections ────────────────────────────────────────────────────────
     def _connect(self, path: str | Path) -> sqlite3.Connection:
@@ -133,15 +148,33 @@ class DatabaseManager:
         conn.execute("PRAGMA journal_mode = WAL")
         return conn
 
+    def _connect_read_only(self, path: str | Path) -> sqlite3.Connection:
+        """A connection that cannot write. With commits still in the -wal, sqlite has
+        to read it (mode=ro; the side files are there already). Otherwise open the
+        file as immutable: that needs no -shm, so it leaves nothing in the folder
+        and works where the folder is not writable."""
+        path = Path(path).resolve()
+        wal = path.with_name(path.name + "-wal")
+        live = self.shared or (wal.exists() and wal.stat().st_size)
+        mode = "mode=ro" if live else "immutable=1"
+        return sqlite3.connect(f"{path.as_uri()}?{mode}", uri=True)
+
     def _open_checked(self, path: str | Path) -> sqlite3.Connection:
         if not Path(path).exists():
             raise FileNotFoundError(path)
-        conn = self._connect(path)
+        conn = self._connect_read_only(path) if self.read_only else self._connect(path)
         row = conn.execute("SELECT schema_version FROM schema_meta").fetchone()
         if row and row[0] > SCHEMA_VERSION:
             conn.close()
             raise SchemaTooNewError(f"file schema {row[0]} > code {SCHEMA_VERSION}")
         if row and row[0] < SCHEMA_VERSION:
+            if self.read_only:
+                # migrate a copy in memory: the reads below see today's schema (columns
+                # the file lacks are NULL) and the file keeps its version
+                mem = sqlite3.connect(":memory:")
+                conn.backup(mem)
+                conn.close()
+                conn = mem
             apply_migrations(conn)               # forward, in one transaction
         return conn
 
@@ -170,6 +203,8 @@ class DatabaseManager:
 
         replace=True drops an existing file under the lock first, so concurrent
         savers of one detection cache cannot race on the delete."""
+        if self.read_only:
+            raise MvisDbError(f"read-only manager: not saving {path}")
         path = Path(path)
         fp = observation_fingerprint(db)
         lock_path = path.with_suffix(path.suffix + ".lock")
@@ -335,9 +370,10 @@ class DatabaseManager:
             ref = es.reference_stream
             conn.execute("INSERT INTO estimate_meta VALUES (?,?,?,?)",
                          (run_id, ref[0].value, ref[1], es.state_hz))
-            if es.overall_rms is not None:
-                conn.execute("UPDATE run SET overall_rms=? WHERE run_id=?",
-                             (es.overall_rms, run_id))
+            for col in ("overall_rms", "imu_chi2_dof", "cam_chi2_dof"):
+                if getattr(es, col) is not None:
+                    conn.execute(f"UPDATE run SET {col}=? WHERE run_id=?",
+                                 (getattr(es, col), run_id))
             for ss in es.sensor_states:
                 kind, sid = ss.sensor
                 intr = ss.intrinsics
@@ -355,10 +391,13 @@ class DatabaseManager:
                          rp.p95 if rp else None, rp.n_obs if rp else None))
                 else:
                     conn.execute(
-                        "INSERT INTO result_imu VALUES (?,?,?,?,?,?)",
+                        "INSERT INTO result_imu VALUES (?,?,?,?,?,?,?,?,?)",
                         (run_id, sid, _b(intr.xi24), intr.model.value,
                          intr.provenance.value,
-                         _b(intr.sigmas) if intr.sigmas is not None else None))
+                         _b(intr.sigmas) if intr.sigmas is not None else None,
+                         intr.t_ga_s,
+                         _b(intr.b_g0) if intr.b_g0 is not None else None,
+                         _b(intr.b_a0) if intr.b_a0 is not None else None))
                 if ss.relative is not None:
                     rel = ss.relative
                     conn.execute(
@@ -377,6 +416,12 @@ class DatabaseManager:
                         "INSERT INTO state_var VALUES (?,?,?,?,?,?,?)",
                         (run_id, VarType.T_BOARD_TO_WORLD.value, "board", bid,
                          "float64", json.dumps(list(np.shape(T7))), _b(np.asarray(T7))))
+            for bid, h in (es.board_heights or {}).items():
+                h = np.asarray(h, np.float64)
+                conn.execute(
+                    "INSERT INTO state_var VALUES (?,?,?,?,?,?,?)",
+                    (run_id, VarType.BOARD_HEIGHTS.value, "board", bid,
+                     "float64", json.dumps(list(h.shape)), _b(h)))
             bs = es.base_state
             if isinstance(bs, CamOnlyBaseState):
                 conn.executemany(
@@ -534,10 +579,10 @@ class DatabaseManager:
             return None
         es = EstimateStates(reference_stream=(SensorType(meta[0]), meta[1]),
                             state_hz=meta[2])
-        orow = conn.execute("SELECT overall_rms FROM run WHERE run_id=?",
-                            (run_id,)).fetchone()
-        if orow and orow[0] is not None:
-            es.overall_rms = float(orow[0])
+        orow = conn.execute("SELECT overall_rms, imu_chi2_dof, cam_chi2_dof FROM run"
+                            " WHERE run_id=?", (run_id,)).fetchone()
+        if orow:
+            es.overall_rms, es.imu_chi2_dof, es.cam_chi2_dof = orow
         rel_by_sensor = {}
         for ft, fi, T, td, s6, prov in conn.execute(
                 "SELECT from_type, from_id, T, td_s, sigma6, provenance FROM"
@@ -562,21 +607,22 @@ class DatabaseManager:
                     CalibProvenance(prov), _f64(sig, -1)),
                 factor_hz=run_fhz.get(key), relative=rel_by_sensor.get(key),
                 reproj=rp))
-        for iid, xi, model, prov, sig in conn.execute(
-                "SELECT imu_id, xi24, model, provenance, sigmas FROM result_imu"
-                " WHERE run_id=?", (run_id,)):
+        for iid, xi, model, prov, sig, t_ga, bg0, ba0 in conn.execute(
+                "SELECT imu_id, xi24, model, provenance, sigmas, t_ga, b_g0, b_a0"
+                " FROM result_imu WHERE run_id=?", (run_id,)):
             key = (SensorType.IMU, iid)
             es.sensor_states.append(SensorState(
                 sensor=key,
                 intrinsics=ImuIntrinsicsState(_f64(xi, -1),
                                               ImuIntrinsicsModel(model),
-                                              CalibProvenance(prov), _f64(sig, -1)),
+                                              CalibProvenance(prov), _f64(sig, -1),
+                                              t_ga, _f64(bg0, -1), _f64(ba0, -1)),
                 factor_hz=run_fhz.get(key), relative=rel_by_sensor.get(key)))
         w = conn.execute("SELECT kind, g_magnitude, yaw_gauge FROM world_frame"
                          " WHERE run_id=?", (run_id,)).fetchone()
         if w:
             es.world_frame = WorldFrame(*w)
-        boards = {}
+        boards, heights = {}, {}
         vars_ = {}
         for vt, st, sid, dtype, shape, data in conn.execute(
                 "SELECT var_type, sensor_type, sensor_id, dtype, shape, data"
@@ -584,10 +630,14 @@ class DatabaseManager:
             arr = np.frombuffer(data, dtype).reshape(json.loads(shape)).copy()
             if vt == VarType.T_BOARD_TO_WORLD.value:
                 boards[sid] = arr
+            elif vt == VarType.BOARD_HEIGHTS.value:
+                heights[sid] = arr
             else:
                 vars_[vt] = arr
         if boards:
             es.boards = boards
+        if heights:
+            es.board_heights = heights
         knots = [t for (t,) in conn.execute(
             "SELECT timestamp FROM state_knot WHERE run_id=? ORDER BY k", (run_id,))]
         if knots and VarType.T_CAM_TO_BOARD.value in vars_:

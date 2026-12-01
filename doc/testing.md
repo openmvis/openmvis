@@ -5,9 +5,9 @@ Four tiers, cheapest first. Run the smallest one that covers your change.
 | Tier | Command | What it runs | Time | When |
 |---|---|---|---|---|
 | Unit | `scripts/test.sh unit` | everything except slow and integration tests | about 4 min | while coding |
-| Solver | `scripts/test.sh solver` | five real solves: `imu` and `t_ga` end to end, one twin, the golden factor fit | about 1 min | with unit, in CI |
-| Integration | `scripts/test.sh integration` | digital twins and a polled-camera simulation through the full solver | about 3 min | before committing a solver change |
-| Full | `scripts/test.sh full` | all of `tests/` | about 20 min | before a merge |
+| Solver | `scripts/test.sh solver` | five real solves: `imu` and `t_ga` end to end, one twin, the golden factor fit | about 5 min | with unit, in CI |
+| Integration | `scripts/test.sh integration` | digital twins and a polled-camera simulation through the full solver | about 25 min | before committing a solver change |
+| Full | `scripts/test.sh full` | all of `tests/` | about 1.5 h | before a merge |
 
 `scripts/test.sh` pins BLAS to one thread and tests this checkout's `src/`, not the editable install. Extra arguments go to pytest: `scripts/test.sh unit -k imu`. Set `PYTHON` to choose the interpreter.
 
@@ -36,8 +36,8 @@ GitHub CI runs only the unit and solver tiers, on pull requests and on pushes to
 
 | Twin | Covers |
 |---|---|
-| `twin_gs` | global shutter, 470 Hz IMU, `t_ga` +5.3 ms |
-| `twin_rs` | rolling shutter with negative readout, 200 Hz IMU, `t_ga` -7.4 ms |
+| `twin_gs` | global shutter, 470 Hz IMU, `t_ga` +4.6 ms |
+| `twin_rs` | rolling shutter with negative readout, 200 Hz IMU, `t_ga` -5.7 ms |
 
 A twin (`mvis.simulation.twin`) takes a real solve, perturbed with a fixed seed (`perturb`: focal up to 1 %, principal point 4 px, other intrinsics 5 %, extrinsic rotation 10 mrad and lever 5 mm per axis, td 1 ms, `t_ga` 0.5 ms), as the truth and keeps its frame times, corner ids, IMU stamps and solve settings. The no-noise checks are the precise ones, because any error left is bias. Limits sit just above measured errors, so a failure means something changed. They also check that LM iterated, because `ok` alone does not show that it solved.
 

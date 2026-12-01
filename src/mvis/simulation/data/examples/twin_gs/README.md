@@ -1,6 +1,6 @@
 # Digital twin twin_gs (global shutter)
 
-Simulator example `twin_gs`: 1520 base-IMU poses over 7.6 s at 200 Hz, 2 camera(s), 1 IMU(s), apriltag board 6 x 6.
+Simulator example `twin_gs`: 4896 base-IMU poses over 24.5 s at 200 Hz, 2 camera(s), 1 IMU(s), apriltag board 6 x 6.
 
 ```python
 from mvis.simulation.examples import load_example, simulate
@@ -10,14 +10,14 @@ data = simulate(ex, seed=0)   # cams, t_imu, w_m, a_m, aux_imus
 
 ## Source
 
-Made from the digital-twin regression fixture `tests/data/twins/twin_gs.npz` (global-shutter stereo fisheye, 470 Hz IMU, 8 s window).
+Made from the digital-twin regression fixture `tests/data/twins/twin_gs.npz` (global-shutter stereo fisheye, 470 Hz IMU, 25 s).
 
 | Camera | Model | Image | Rate (Hz) | Shutter |
 |---|---|---|---|---|
-| cam0 | equidistant | 1920 x 1080 | 29.94 | global |
-| cam1 | equidistant | 1920 x 1080 | 29.94 | global |
+| cam0 | equidistant | 1920 x 1080 | 29.9 | global |
+| cam1 | equidistant | 1920 x 1080 | 29.9 | global |
 
-Base IMU: 470.59 Hz, model calyx.
+Base IMU: 476.64 Hz, model calyx.
 
 ## How it was made
 

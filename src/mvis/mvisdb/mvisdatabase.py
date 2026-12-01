@@ -192,6 +192,7 @@ class VarType(StrEnum):
     T_BOARD_TO_WORLD = "T_board_to_world"
     LANDMARK_XYZ = "landmark_xyz"
     T_CAM_TO_BOARD = "T_cam_to_board"      # cam-only base state
+    BOARD_HEIGHTS = "board_heights"        # schema v4: (N,) height per board point, m
 
 
 class PolicyState(StrEnum):
@@ -556,6 +557,10 @@ class ImuIntrinsicsState:
     model: ImuIntrinsicsModel
     provenance: CalibProvenance = CalibProvenance.PRIOR_INITIALIZED
     sigmas: np.ndarray | None = None
+    # schema v4, cam-IMU solver output stored with the IMU's result row
+    t_ga_s: float | None = None         # gyro<->accel time offset; 0.0 when not estimated
+    b_g0: np.ndarray | None = None      # (3,) first-state gyro bias (aux IMUs; the base has knots)
+    b_a0: np.ndarray | None = None      # (3,) first-state accel bias (zeros for a gyro-only aux)
 
 
 @dataclass(slots=True)
@@ -618,6 +623,9 @@ class EstimateStates:
     boards: dict[int, np.ndarray] | None = None     # board_id -> T_board_to_world (7,)
     world_frame: WorldFrame | None = None
     overall_rms: float | None = None                # schema v3: headline stat
+    imu_chi2_dof: float | None = None               # schema v4
+    cam_chi2_dof: float | None = None               # schema v4
+    board_heights: dict[int, np.ndarray] | None = None   # schema v4: board_id -> (N,) heights, m
 
     def sensor(self, sensor: tuple[SensorType, int]) -> SensorState | None:
         for s in self.sensor_states:

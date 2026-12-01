@@ -561,32 +561,45 @@ def calibrate_cam_imu(config) -> dict:
         if _p and os.path.dirname(_p):
             os.makedirs(os.path.dirname(_p), exist_ok=True)
 
-    if out_cfg.path:
-        with open(out_cfg.path, "w") as f:
-            json.dump(summary, f, indent=2)
-        logger.info("wrote summary %s", out_cfg.path)
-
     # Attach this run + estimates to the bag's capture db
     # (the loader caches all cameras of the bag in ONE file). Additive: a
-    # failure here never breaks the summary/YAML outputs.
+    # failure here never breaks the summary/YAML outputs. The summary is
+    # written after it, so it can name the file and the run.
     _dbp = (loaded[0].get("cache_path") if loaded else None)
-    if r.ok and _dbp and os.path.exists(_dbp):
+    _db_base, _db_rel = ci.cache_dir, "cache_dir"   # the summary names the file relative to this
+    if not _dbp and r.ok and out_cfg.path and out_cfg.save_mvisdb:
+        _dbp = _save_capture_next_to_summary(out_cfg.path, ci.path, loaded, imus)
+        _db_base, _db_rel = os.path.dirname(os.path.abspath(out_cfg.path)), "summary"
+    if not r.ok:
+        if not _dbp and out_cfg.path and out_cfg.save_mvisdb:
+            _drop_saved_capture(out_cfg.path)      # an earlier run's file is not this run's
+        summary["mvisdb"] = {"skipped": "solve not ok"}
+    elif not (_dbp and os.path.exists(_dbp)):
+        summary["mvisdb"] = {"skipped": "no capture file (no input.cache_dir, and "
+                                        "output.save_mvisdb off, no output.path or the save failed)"}
+    else:
         try:
             from mvis.mvisdb.estimates import estimates_from_cam_imu_result
             from mvis.mvisdb.manager import DatabaseManager
             from mvis.mvisdb.mvisdatabase import CalibChoice, Run
+            from mvis.mvisdb.run_record import (
+                cam_imu_run_config, config_sha256, mvis_commit)
             _mgr = DatabaseManager()
             _db = _mgr.load(_dbp)
+            _run_cfg = cam_imu_run_config(config.solve, config.board, cams,
+                                          cam_topics, imu_topics, aux_imus)
             _db.run = Run(CalibChoice.CAM_IMU, status="ok",
                           description=os.path.basename(ci.path),
-                          state_hz=getattr(config.solve, "state_hz", None))
+                          state_hz=getattr(config.solve, "state_hz", None),
+                          config=_run_cfg, config_sha256=config_sha256(_run_cfg),
+                          mvis_commit=mvis_commit())
             _es = estimates_from_cam_imu_result(
-                r, state_hz=getattr(config.solve, "state_hz", None))
-            # shim-era captures declare no IMUs (frames-only cache API), and
-            # result_imu is FK-gated on the sealed core — persist what the
-            # capture declares, drop the rest loudly. The fix is the
-            # capture-completeness item: the loader building the db natively
-            # with IMU streams before first save.
+                r, state_hz=getattr(config.solve, "state_hz", None),
+                board_id=min(_db.boards, default=0), board_heights=pts_B[:, 2])
+            # result_imu is FK-gated on the sealed core: a capture that
+            # declares no IMUs (an old frames-only cache file) cannot hold
+            # IMU states — persist what the capture declares, drop the rest
+            # loudly.
             from mvis.mvisdb.mvisdatabase import SensorType as _ST
             _declared = {s.imu_id for s in _db.imus}
             _dropped = [ss.sensor for ss in _es.sensor_states
@@ -620,8 +633,20 @@ def calibrate_cam_imu(config) -> dict:
             _rid = _mgr.save(_db, _dbp)
             logger.info("estimates attached to %s as run %s",
                         os.path.basename(_dbp), _rid)
+            summary["mvisdb"] = {
+                # relative to input.cache_dir (the file sits in its schema subfolder),
+                # or to the summary's folder for a file saved next to it
+                "file": os.path.relpath(_dbp, _db_base),
+                "relative_to": _db_rel, "run_id": _rid,
+                "content_hash": _mgr.capture_info(_dbp)["content_hash"],
+                "config_sha256": _db.run.config_sha256}
         except Exception as e:
             logger.warning("mvisdb estimate attach skipped: %s", e)
+            summary["mvisdb"] = {"skipped": str(e)}
+    if out_cfg.path:
+        with open(out_cfg.path, "w") as f:
+            json.dump(summary, f, indent=2)
+        logger.info("wrote summary %s", out_cfg.path)
     calib_yaml = out_cfg.calib_yaml or (
         os.path.splitext(out_cfg.path)[0] + "_calib.yaml" if out_cfg.path else None)
     kalibr_yaml = _kalibr_camchain_path(
@@ -635,11 +660,12 @@ def calibrate_cam_imu(config) -> dict:
     # I5-3 shadow: the camchain must be reproducible as an export VIEW of the
     # attached run. Exact compare except T_cn_cnm1 (recomposed through Pose3,
     # matches to float precision) and rostopic (the writer has the bag topics, the db view /camN/...).
-    if kalibr_yaml and r.ok and _dbp and '_rid' in dir() and _rid:
+    if kalibr_yaml and summary["mvisdb"].get("run_id"):
         try:
             import numpy as _np
             import yaml as _y
             from mvis.mvisdb.exports import export_kalibr_camchain
+            _rid = summary["mvisdb"]["run_id"]
             _vp = kalibr_yaml + f".export_check_{_rid}.yaml"
             export_kalibr_camchain(_mgr, _dbp, _rid, _vp)
             _a = _y.safe_load(open(kalibr_yaml)); _b = _y.safe_load(open(_vp))
@@ -677,7 +703,36 @@ def calibrate_cam_imu(config) -> dict:
     print(txt)
     if report_html:
         logger.info("wrote report %s", report_html)
+    if summary["mvisdb"].get("skipped") and out_cfg.save_mvisdb:
+        logger.warning("no .mvisdb holds this run: %s", summary["mvisdb"]["skipped"])
     return summary
+
+
+def _drop_saved_capture(summary_path):
+    """Remove `<summary stem>.mvisdb` (and its sqlite side files) left by an earlier run."""
+    import os
+    base = os.path.splitext(os.path.abspath(summary_path))[0] + ".mvisdb"
+    for suffix in ("", "-wal", "-shm", ".lock"):
+        try:
+            os.remove(base + suffix)
+        except OSError:
+            pass
+
+
+def _save_capture_next_to_summary(summary_path, source, loaded, imus):
+    """Write the loaded frames and IMU samples as `<summary stem>.mvisdb` beside the
+    summary and return its path, or None when that fails (a save must not fail a
+    finished solve). The file is replaced by each run and is not a detection cache."""
+    import os
+    from mvis.mvisdb.shim import SqliteDetectionCache
+    try:
+        cache = SqliteDetectionCache(os.path.splitext(os.path.abspath(summary_path))[0])
+        cache.save({c: lc.get("frames") or [] for c, lc in enumerate(loaded)},
+                   f"saved:{os.path.basename(str(source))}", {}, imus=imus)
+        return str(cache._path)
+    except Exception as e:                          # noqa: BLE001
+        logger.warning("could not save the run's .mvisdb next to the summary: %s", e)
+        return None
 
 
 def _r3(v):

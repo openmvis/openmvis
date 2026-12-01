@@ -164,7 +164,7 @@ def test_cam_imu_mapper_and_round_trip(tmp_path):
     np.testing.assert_array_equal(imu0.intrinsics.xi24, np.arange(24.0))
     cam0, cam1 = by[(SensorType.CAM, 0)], by[(SensorType.CAM, 1)]
     assert cam0.intrinsics.readout_s == 0.03
-    assert cam1.intrinsics.readout_s is None            # tr 0.0 -> None
+    assert cam1.intrinsics.readout_s == 0.0             # tr 0.0 stays 0.0
     assert cam0.relative.td_x_to_ref_s == 0.004         # cams carry td vs IMU
     np.testing.assert_allclose(cam1.relative.T_x_to_ref,
                                r.cameras[1]["calib"].T.matrix())

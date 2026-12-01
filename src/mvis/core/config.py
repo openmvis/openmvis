@@ -741,6 +741,11 @@ class CamImuOutputConfig:
     kalibr_yaml: str | None = None          # Kalibr camchain-imucam export
     report_html: str | None = None          # analysis report (HTML)
     report_txt: str | None = None           # analysis report (text)
+    # Save the run's capture and results as `<summary stem>.mvisdb` next to the
+    # summary when `input.cache_dir` is not set (with a cache_dir the cache file
+    # holds them). It is the source for a digital twin (`Twin.from_mvisdb`); it is
+    # written new by each run and never read back as a detection cache.
+    save_mvisdb: bool = True
 
 
 @dataclass

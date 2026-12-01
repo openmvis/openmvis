@@ -92,6 +92,9 @@ class Twin:
     imu_noise: dict = field(default_factory=dict)
     aux_t_imu: list = field(default_factory=list)   # real stamps of each aux IMU
     knot_dt: float = KNOT_DT   # spline knots of the truth trajectory (s); wider is smoother
+    # where the truth came from, for a twin read from a `.mvisdb`: {file, run_id, content_hash,
+    # config_sha256, mvis_commit}; None for a twin of a live solve
+    source: dict | None = None
 
     def window(self, t0: float, seconds: float) -> "Twin":
         """The same twin over [t0, t0 + seconds], in the recording's time."""
@@ -123,9 +126,18 @@ class Twin:
             arrays[f"aux_t_{i}"] = np.asarray(t, float)
         meta = dict(name=self.name, truth=self.truth, cams=cams_meta, solve_config=self.solve_config,
                     sigma_px=self.sigma_px, imu_noise=self.imu_noise, knot_dt=self.knot_dt)
+        if self.source:
+            meta["source"] = self.source
         np.savez_compressed(path, meta=np.array(json.dumps(meta)), board_points=self.board_points,
                             t_imu=self.t_imu, t_traj=self.t_traj,
                             T_traj=self.T_traj[:, :3, :4], **arrays)
+
+    @classmethod
+    def from_mvisdb(cls, path, run_id: int | None = None, **kw) -> "Twin":
+        """Twin of a solved cam-IMU run stored in a `.mvisdb`; no recording and no new real
+        solve. See `mvis.simulation.from_mvisdb.twin_from_mvisdb`."""
+        from mvis.simulation.from_mvisdb import twin_from_mvisdb
+        return twin_from_mvisdb(path, run_id, **kw)
 
     @classmethod
     def load(cls, path: str) -> "Twin":
@@ -145,7 +157,7 @@ class Twin:
                        T_traj=T, solve_config=meta["solve_config"],
                        sigma_px=meta["sigma_px"], imu_noise=meta["imu_noise"],
                        aux_t_imu=[z[f"aux_t_{i}"] for i in range(len(meta["truth"].get("aux", [])))],
-                       knot_dt=meta.get("knot_dt", KNOT_DT))
+                       knot_dt=meta.get("knot_dt", KNOT_DT), source=meta.get("source"))
 
 
 def _plain(v):
@@ -292,12 +304,23 @@ def capture(config_path, name, sigma_px=0.0, imu_noise=None, work_dir="results/t
 
     cfg = CamImuRunConfig.from_yaml(config_path)
     cfg.output.path = os.path.join(work_dir, "cam_imu.json")
+    cfg.output.save_mvisdb = False      # this solve is the twin's source already; no extra file
     os.makedirs(os.path.dirname(cfg.output.path), exist_ok=True)
     with open(config_path) as f:
         cfg._source_yaml = f.read()
     if vision_pose is not None:
         cfg.solve = dataclasses.replace(cfg.solve, vision_pose=vision_pose)
-    grab = capture_solve(cfg)
+    return twin_of_solve(name, capture_solve(cfg), sigma_px=sigma_px, imu_noise=imu_noise,
+                         noise_from_residuals=noise_from_residuals, knot_dt=knot_dt,
+                         perturb_seed=perturb_seed)
+
+
+def twin_of_solve(name, grab: dict, sigma_px=0.0, imu_noise=None, noise_from_residuals=False,
+                  knot_dt=KNOT_DT, perturb_seed: int | None = PERTURB_SEED) -> Twin:
+    """The twin of one solve and its inputs (`grab`: `r`, `cams`, `board_points`, `t_imu`, `w_m`,
+    `a_m`, `config`, `aux_imus`, as `capture_solve` returns them): noise, knot spacing,
+    perturbation and the IMU pilot solve, in `capture`'s order. `capture` and
+    `Twin.from_mvisdb` both end here."""
     if noise_from_residuals:
         sigma_px, imu_noise = noise_from_solve(grab["r"], grab["config"])
     twin = from_solve(name, grab["r"], grab["cams"], grab["board_points"], grab["t_imu"],
@@ -305,6 +328,8 @@ def capture(config_path, name, sigma_px=0.0, imu_noise=None, work_dir="results/t
                       imu_noise=imu_noise, aux_imus=grab["aux_imus"])
     if knot_dt != KNOT_DT:
         twin = dataclasses.replace(twin, knot_dt=knot_dt)
+    if grab.get("source"):
+        twin = dataclasses.replace(twin, source=dict(grab["source"]))
     if perturb_seed is not None:
         twin = perturb(twin, perturb_seed)
     if noise_from_residuals:

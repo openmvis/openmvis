@@ -5,6 +5,24 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-11-30
+
+Changes since 0.4.1. The same config gives the same calibration as on 0.4.1 (the full regression suite, re-run on
+this code with fresh corner detection, matches the published results); a cam-IMU run now also keeps its
+detection database next to its summary.
+
+### Added
+
+- A cam-IMU run with no `input.cache_dir` saves `<summary stem>.mvisdb` next to the summary, with the run
+  attached, so the run can be read again later (for example to build a digital twin of it). Switch:
+  `output.save_mvisdb`, default on. The file is replaced by each run and removed when a run fails; it is never
+  read as a detection cache. `cam_imu.json` `mvisdb.relative_to` says whether its path is relative to
+  `cache_dir` or to the summary.
+- `DatabaseManager(read_only=True)` opens a `.mvisdb` without changing the file, its folder or its schema
+  version; an older file is migrated in memory only. It works in a folder that is not writable.
+- `Twin.from_mvisdb(summary=...)` resolves both kinds of path, and a twin read from a `.mvisdb` records its
+  source (file name, run id, content hash, config hash and MVIS commit).
+
 ### Changed
 
 - Dataset licence: every recording hosted in `calibench-vi/datasets` and `calibench-vi/community` is
@@ -14,6 +32,10 @@ All notable changes to MVIS are recorded here. Versions follow
   licence (GPL-3.0-only plus a commercial licence) are unchanged.
 - The simulator examples `virig_4imus_3cams`, `elp_t265`, `guide06c_60` and `guide60b` are CC BY 4.0,
   commercial use included.
+
+### Fixed
+
+- A EuRoC IMU stream stored under its folder name (`imu0`) matches a config topic `/imu0`.
 
 ## [0.4.1] — 2026-11-25
 

@@ -174,7 +174,9 @@ CREATE TABLE run (
     residual_promote_px REAL,
     sensor_policy_json  TEXT,                         -- D63 block, schema v1 as JSON
     factor_hz_json      TEXT,
-    overall_rms         REAL                          -- I5 (v3): headline stat
+    overall_rms         REAL,                         -- I5 (v3): headline stat
+    imu_chi2_dof        REAL,                         -- v4: base-IMU whitened chi2/dof
+    cam_chi2_dof        REAL                          -- v4: vision whitened chi2/dof
 );
 
 -- Sparse: only non-default rows are written (save diffs the inline flags, D53).
@@ -239,6 +241,9 @@ CREATE TABLE result_imu (
     provenance TEXT NOT NULL CHECK (provenance IN
                  ('unknown','prior_fixed','prior_initialized','estimated','ground_truth')),
     sigmas     BLOB,
+    t_ga       REAL,                                  -- v4: gyro<->accel time offset (s)
+    b_g0       BLOB,                                  -- v4: (3,) f64 first-state gyro bias (aux IMUs)
+    b_a0       BLOB,                                  -- v4: (3,) f64 first-state accel bias (aux IMUs)
     PRIMARY KEY (run_id, imu_id)
 ) WITHOUT ROWID;
 
@@ -276,7 +281,7 @@ CREATE TABLE state_var (
     run_id      INTEGER NOT NULL REFERENCES run(run_id) ON DELETE CASCADE,
     var_type    TEXT NOT NULL CHECK (var_type IN
                   ('T_imu_to_world','v','b_g','b_a','T_board_to_world','landmark_xyz',
-                   'T_cam_to_board')),
+                   'T_cam_to_board','board_heights')),
     sensor_type TEXT NOT NULL CHECK (sensor_type IN ('cam','imu','board','world')),
     sensor_id   INTEGER NOT NULL,
     dtype       TEXT NOT NULL,

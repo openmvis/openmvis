@@ -29,11 +29,12 @@ import sqlite3
 
 from mvis.mvisdb.migrations import (
     m0001_initial, m0002_cam_only_base_state, m0003_reproj_stats,
+    m0004_twin_inputs,
 )
 
 #: registration order == application order; append only.
 MIGRATIONS: list = [m0001_initial, m0002_cam_only_base_state,
-                    m0003_reproj_stats]
+                    m0003_reproj_stats, m0004_twin_inputs]
 
 
 def current_version(conn: sqlite3.Connection) -> int:

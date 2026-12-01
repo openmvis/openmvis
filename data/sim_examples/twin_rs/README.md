@@ -1,6 +1,6 @@
 # Regression twin twin_rs (rolling shutter)
 
-Simulator example `twin_rs`: 1329 base-IMU poses over 6.6 s at 200 Hz, 2 camera(s), 1 IMU(s), apriltag board 6 x 6.
+Simulator example `twin_rs`: 4710 base-IMU poses over 23.5 s at 200 Hz, 2 camera(s), 1 IMU(s), apriltag board 6 x 6.
 
 ```python
 from mvis.simulation.examples import load_example, simulate
@@ -10,14 +10,14 @@ data = simulate(ex, seed=0)   # cams, t_imu, w_m, a_m, aux_imus
 
 ## Source
 
-Made from the digital-twin regression fixture `tests/data/twins/twin_rs.npz` (rolling-shutter stereo fisheye, 200 Hz IMU, 7 s window).
+Made from the digital-twin regression fixture `tests/data/twins/twin_rs.npz` (rolling-shutter stereo fisheye, 200 Hz IMU, 24 s).
 
 | Camera | Model | Image | Rate (Hz) | Shutter |
 |---|---|---|---|---|
-| cam0 | equidistant | 1920 x 1080 | 29.94 | rolling (readout -26.3 ms) |
-| cam1 | equidistant | 1920 x 1080 | 29.94 | rolling (readout -26.3 ms) |
+| cam0 | equidistant | 1920 x 1080 | 29.94 | rolling (readout -26.5 ms) |
+| cam1 | equidistant | 1920 x 1080 | 29.94 | rolling (readout -26.5 ms) |
 
-Base IMU: 199.08 Hz, model calyx.
+Base IMU: 199.48 Hz, model calyx.
 
 ## How it was made
 

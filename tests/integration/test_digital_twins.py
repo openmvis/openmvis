@@ -17,15 +17,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """End-to-end solves on digital twins of two real cam-IMU recordings, no images needed.
 
-Each twin (tests/data/twins/, exported by the maintainers from a real solve) is 8 s of that solve: its
+Each twin (tests/data/twins/, exported by the maintainers from the `.mvisdb` of a real solve,
+`scripts/export_twin_fixture.py --from-mvisdb`) is the whole of that solve (25 s and 24 s): its
 calibration, perturbed with a fixed seed (`mvis.simulation.twin.perturb`), is the truth, with the real frame times, corner ids and solve settings. These run the
-whole pipeline in about 20 s per solve and catch estimator bias that unit tests cannot.
+whole pipeline in about a minute per solve and catch estimator bias that unit tests cannot.
 
-  twin_gs  global shutter, 470 Hz IMU, t_ga +5.3 ms
-  twin_rs  rolling shutter with negative readout (-26 ms), 200 Hz IMU, t_ga -7.4 ms
+  twin_gs  global shutter, 470 Hz IMU, t_ga +4.6 ms
+  twin_rs  rolling shutter with negative readout (-26 ms), 200 Hz IMU, t_ga -5.7 ms
 
 The no-noise checks are the precise ones: any error left is bias. Limits sit above the errors
-measured on these windows (perturbed fixtures, 2026-11-10). The seeded checks are loose, as 8 s is short.
+measured on these fixtures (rebuilt 2026-11-29). The seeded checks are loose: one noise seed.
 
     scripts/test.sh integration
 """
@@ -38,15 +39,15 @@ pytestmark = pytest.mark.integration
 
 GS, RS = "twin_gs", "twin_rs"
 
-# no noise: (name, measured 2026-11-10)
+# no noise: (name, measured 2026-11-29)
 LIMITS_NO_NOISE = {
-    GS: dict(rms_px=0.012, t_ga_ms=0.15, lever_mm=0.6, td_ms=0.05, tr_ms=0.05),     # 0.0058, 0.030, 0.44, 0.002, 0
-    RS: dict(rms_px=0.02, t_ga_ms=0.20, lever_mm=1.2, td_ms=0.05, tr_ms=0.05),      # 0.0069, 0.047, 0.39, 0.007, 0.009
+    GS: dict(rms_px=0.012, t_ga_ms=0.15, lever_mm=0.6, td_ms=0.05, tr_ms=0.05),     # 0.0013, 0.021, 0.08, 0.004, 0
+    RS: dict(rms_px=0.02, t_ga_ms=0.20, lever_mm=1.2, td_ms=0.05, tr_ms=0.05),      # 0.0034, 0.016, 0.53, 0.012, 0.015
 }
 # real noise, seed 0
 LIMITS_NOISE = {
-    GS: dict(rms_px=0.45, t_ga_ms=1.0, lever_mm=2.0, td_ms=0.5),                    # 0.376, 0.48, 1.10, 0.26
-    RS: dict(rms_px=0.90, t_ga_ms=0.5, lever_mm=1.5, td_ms=0.5, tr_ms=1.0),         # 0.806, 0.12, 0.37, 0.02, 0.14
+    GS: dict(rms_px=0.45, t_ga_ms=1.0, lever_mm=3.0, td_ms=0.5),                    # 0.377, 0.02, 2.13, 0.03
+    RS: dict(rms_px=0.90, t_ga_ms=0.5, lever_mm=2.5, td_ms=0.5, tr_ms=1.0),         # 0.815, 0.21, 1.76, 0.18, 0.12
 }
 _cache = {}
 
@@ -57,7 +58,7 @@ def _twin(name):
 
 
 def run(name, vision_pose="imu", noise=False, **kw):
-    """One solve per setting across this module (about 20 s each)."""
+    """One solve per setting across this module (about a minute each)."""
     key = (name, vision_pose, noise, tuple(sorted(kw.items())))
     if key not in _cache:
         _cache[key] = solve(_twin(name), vision_pose=vision_pose, seed=0, noise=noise, **kw)
@@ -90,14 +91,15 @@ def test_imu_factor_recovers_truth_with_noise(name):
 
 
 def test_t_ga_term_removes_the_gs_bias():
-    """Without t_ga in the vision-IMU factor the GS estimate is pulled by about 1 ms."""
-    assert run(GS, vision_imu_t_ga=False)["t_ga_ms"] < -0.7
+    """Without t_ga in the vision-IMU factor the GS estimate is pulled by about 1.3 ms
+    (2026-11-29: -1.31 ms without the term, -0.02 ms with it)."""
+    assert run(GS, vision_imu_t_ga=False)["t_ga_ms"] < -1.0
     assert abs(run(GS)["t_ga_ms"]) < 0.15
 
 
 @pytest.mark.parametrize("name,low,high", [(GS, -5.0, -2.5), (RS, -18.0, -11.0)])
 def test_interp_factor_keeps_its_known_lever_bias(name, low, high):
-    """The chord model reads lever z low (2026-11-10: GS -4.2, RS -14.2 mm); a change here is a
+    """The chord model reads lever z low (2026-11-29: GS -4.2, RS -15.7 mm); a change here is a
     change in the solver or the twin."""
     z = lever(run(name, vision_pose="interp"))[:, 2]
     assert np.all((z > low) & (z < high)), z
@@ -119,8 +121,9 @@ def test_aux_imu_is_recovered_without_noise():
 
 def test_local_gravity_removes_the_accel_scale_bias():
     """The twin recorded at Shenzhen's gravity (9.7879): solved at MVIS's default 9.81 the accelerometer
-    scale reads high on every axis (+0.11 to +0.20 % on this window); solved with `gravity` set it gets back
-    the matched solve. Not compared with zero: an 8 s window leaves the z scale off by itself (+0.46 %)."""
+    scale reads high on every axis (by more than 0.08 %); solved with `gravity` set it gets back
+    the matched solve. Not compared with zero: the matched solve leaves the z scale off by itself
+    (+0.06 % on this fixture, 2026-11-29)."""
     import copy
     g = 9.787855
     base = np.array(run(GS, noise=False)["accel_scale_pct"])            # truth 9.81, solve 9.81

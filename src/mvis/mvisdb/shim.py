@@ -82,13 +82,17 @@ class SqliteDetectionCache:
     def __init__(self, cache_path: str):
         self._path = Path(cache_path).with_suffix(".mvisdb")
         self._mgr = DatabaseManager()
+        # Reads go through the read-only open: a cache lookup must never migrate
+        # a file in place. Cache folders are shared between checkouts, and one
+        # with older code treats a newer-schema file as a miss and replaces it.
+        self._reader = DatabaseManager(read_only=True, shared=True)
 
     # ── legacy surface ─────────────────────────────────────────────────────
     def is_valid(self, source_path: str, board_config: dict) -> bool:
         if not self._path.exists():
             return False
         try:
-            info = self._mgr.capture_info(self._path)
+            info = self._reader.capture_info(self._path)
             return info["identity_hash"] == _capture_identity(source_path, board_config)
         except Exception:
             return False
@@ -144,9 +148,9 @@ class SqliteDetectionCache:
     def load(self, source_path: str, board_config: dict):
         if not self.is_valid(source_path, board_config):
             raise ValueError("Cache is invalid or missing")
-        info = self._mgr.capture_info(self._path)
+        info = self._reader.capture_info(self._path)
         stash = (json.loads(info["spec_json"] or "{}")).get("shim", {})
-        db = self._mgr.load(self._path)
+        db = self._reader.load(self._path)
         self.last_db = db               # carrier exposure:
                                         # cache hits hand the db out too
         all_frames = {s.camera_id: frame_observations_from_db(db, s.camera_id)

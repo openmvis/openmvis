@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+name: issue-mail
+
+# Email the maintainers when an issue is opened or commented on. The recipient
+# list and the sender login are repository secrets, so no address is in this
+# file: ISSUE_MAIL_TO (comma-separated), ISSUE_MAIL_USER and ISSUE_MAIL_PASSWORD
+# (a Gmail account and its app password), and optionally ISSUE_MAIL_FROM, the
+# address shown as the sender. Gmail keeps it only if the account has it under
+# "Send mail as"; without the secret the account's own address is shown.
+# Runs only on the public repository.
+
+permissions: {}
+
+on:
+  issues:
+    types: [opened, reopened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  mail:
+    if: github.repository == 'openmvis/openmvis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send the email
+        env:
+          MAIL_TO: ${{ secrets.ISSUE_MAIL_TO }}
+          MAIL_USER: ${{ secrets.ISSUE_MAIL_USER }}
+          MAIL_FROM: ${{ secrets.ISSUE_MAIL_FROM }}
+          MAIL_PASSWORD: ${{ secrets.ISSUE_MAIL_PASSWORD }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          IS_COMMENT: ${{ github.event_name == 'issue_comment' }}
+          ACTION: ${{ github.event.action }}
+          AUTHOR: ${{ github.event.comment.user.login || github.event.sender.login }}
+          BODY: ${{ github.event.comment.body || github.event.issue.body }}
+          URL: ${{ github.event.comment.html_url || github.event.issue.html_url }}
+        run: |
+          python3 - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+
+          e = os.environ
+          to = [a.strip() for a in e["MAIL_TO"].split(",") if a.strip()]
+          if not (to and e["MAIL_USER"] and e["MAIL_PASSWORD"]):
+              raise SystemExit("ISSUE_MAIL_TO / ISSUE_MAIL_USER / ISSUE_MAIL_PASSWORD not set")
+          what = "commented on" if e["IS_COMMENT"] == "true" else e["ACTION"]
+          msg = EmailMessage()
+          # One subject per issue, so mail clients thread the issue and its comments.
+          msg["Subject"] = " ".join(f"[{e['REPO']}] {e['TITLE']} (#{e['NUMBER']})".split())
+          msg["From"] = f"OpenMVIS issues <{e['MAIL_FROM'] or e['MAIL_USER']}>"
+          msg["To"] = ", ".join(to)
+          msg["Reply-To"] = msg["To"]
+          msg.set_content(
+              f"{e['AUTHOR']} {what} issue #{e['NUMBER']}:\n{e['URL']}\n\n"
+              f"{e['BODY'] or '(no text)'}\n\n"
+              "-- \nAnswer on GitHub at the link above. A reply to this email "
+              "goes to the maintainers only, not to the issue.\n")
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+              s.login(e["MAIL_USER"], e["MAIL_PASSWORD"])
+              s.send_message(msg)
+          print(f"sent to {len(to)} recipients")
+          PY

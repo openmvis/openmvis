@@ -199,16 +199,23 @@ def calibration_result_from_estimates(es: EstimateStates,
     return result
 
 
-def estimates_from_cam_imu_result(result, *, state_hz: float | None = None) -> EstimateStates:
+def estimates_from_cam_imu_result(result, *, state_hz: float | None = None,
+                                  board_id: int = 0,
+                                  board_heights=None) -> EstimateStates:
     """Map a solved cam-IMU CamImuCalibResult into the EstimateStates shape.
 
     reference_stream = (IMU, 0). Sensor states: base camera (index 0
     of result.cameras) and extras (T_CtoC0 composed onto the base's T_CtoI so
     every camera's relative is w.r.t. the reference IMU), base IMU xi24 with
-    marginal sigmas, extra IMUs from result.imus. world_frame is the
-    gravity-aligned gauge. base_state (trajectory + bias knots) is DEFERRED:
-    the result carries endpoint biases + drift, not per-knot arrays, and
-    fabricating knots from a linear model would misrepresent solver output.
+    marginal sigmas, extra IMUs from result.imus with their solved xi24.
+    world_frame is the gravity-aligned gauge. base_state holds the per-knot
+    pose, velocity and biases of the base IMU, read from result.values.
+    Also mapped: the board pose T_board_to_world (under ``board_id``), the
+    per-camera reprojection statistics and the overall RMS; and (schema v4)
+    each IMU's t_ga (0.0 when not estimated), the aux IMUs' first-state
+    biases, the IMU and vision chi2/dof, and the board heights: the solved
+    ones when the run estimated the board shape, else ``board_heights`` (the
+    heights the solver was given).
     """
     from mvis.core.gravity import of_result
     from mvis.mvisdb.mvisdatabase import (
@@ -240,6 +247,20 @@ def estimates_from_cam_imu_result(result, *, state_hz: float | None = None) -> E
             t=np.asarray(t_states, np.float64),
             T_imu_to_world=T7, v=V, b_g=BG, b_a=BA)
 
+    T_BinW = getattr(result, "T_BinW", None)
+    if T_BinW is not None:
+        es.boards = {board_id: mat_to_pose7(T_BinW.matrix())}
+    d = getattr(result, "diagnostics", None) or {}
+    rms = d.get("reproj_rms_px")
+    if rms is not None and np.isfinite(rms):
+        es.overall_rms = float(rms)
+    for k in ("imu_chi2_dof", "cam_chi2_dof"):
+        if d.get(k) is not None:
+            setattr(es, k, float(d[k]))
+    h = (d.get("board_heights") or {}).get("heights_m", board_heights)
+    if h is not None:
+        es.board_heights = {board_id: np.asarray(h, np.float64)}
+
     # base IMU
     es.sensor_states.append(SensorState(
         sensor=(SensorType.IMU, 0),
@@ -248,17 +269,28 @@ def estimates_from_cam_imu_result(result, *, state_hz: float | None = None) -> E
             model=ImuIntrinsicsModel(result.imu_model),
             provenance=CalibProvenance.ESTIMATED,
             sigmas=(np.asarray(result.imu_intr_sigma, np.float64)
-                    if result.imu_intr_sigma is not None else None))))
+                    if result.imu_intr_sigma is not None else None),
+            t_ga_s=float(d.get("t_ga") or 0.0))))
 
     # extra IMUs (relative to the reference IMU)
     for i, entry in enumerate(result.imus, start=1):
         T = entry["T_IstoI"]
         M = T.matrix() if hasattr(T, "matrix") else np.asarray(T, np.float64)
+        # solved aux intrinsics; a gyro-only aux keeps its pinned accel part
+        # at zero in the solver, so the 24 values are stored as they are
+        xi = entry.get("intr_xi24")
+        sig = entry.get("calib_sigma")
         es.sensor_states.append(SensorState(
             sensor=(SensorType.IMU, i),
             intrinsics=ImuIntrinsicsState(
-                xi24=np.zeros(24), model=ImuIntrinsicsModel(result.imu_model),
-                provenance=CalibProvenance.PRIOR_FIXED),
+                xi24=(np.asarray(xi, np.float64) if xi is not None else np.zeros(24)),
+                model=ImuIntrinsicsModel(result.imu_model),
+                provenance=(CalibProvenance.ESTIMATED if xi is not None
+                            else CalibProvenance.PRIOR_FIXED),
+                sigmas=(np.asarray(sig, np.float64)[7:31]
+                        if sig is not None and len(sig) == 31 else None),
+                t_ga_s=float(entry.get("t_ga") or 0.0),
+                b_g0=_vec3(entry.get("b_g_s")), b_a0=_vec3(entry.get("b_a_s"))),
             relative=RelativeCalib(
                 T_x_to_ref=M, td_x_to_ref_s=float(entry.get("td", 0.0)),
                 provenance=CalibProvenance.ESTIMATED)))
@@ -275,11 +307,27 @@ def estimates_from_cam_imu_result(result, *, state_hz: float | None = None) -> E
             intrinsics=CameraIntrinsicsState(
                 intrinsics=intr[:4], distortion=intr[4:],
                 camera_model=CameraModel(calib.model),
-                readout_s=calib.tr or None,
+                readout_s=float(calib.tr),
                 provenance=CalibProvenance.ESTIMATED,
                 sigmas=(np.asarray(entry.get("calib_sigma"), np.float64)
                         if entry.get("calib_sigma") is not None else None)),
             relative=RelativeCalib(
                 T_x_to_ref=M, td_x_to_ref_s=float(calib.td),
-                provenance=CalibProvenance.ESTIMATED)))
+                provenance=CalibProvenance.ESTIMATED),
+            reproj=_cam_imu_reproj(entry)))
     return es
+
+
+def _vec3(v) -> np.ndarray | None:
+    return None if v is None else np.asarray(v, np.float64).reshape(3)
+
+
+def _cam_imu_reproj(entry: dict) -> ReprojStats | None:
+    """Per-camera reprojection statistics of a cam-IMU result entry (px)."""
+    if entry.get("reproj_rms_px") is None:
+        return None
+    f = lambda k: (float(entry[k]) if entry.get(k) is not None else None)
+    n = entry.get("reproj_n_corners")
+    return ReprojStats(rms=f("reproj_rms_px"), mean=f("reproj_mean_px"),
+                       median=f("reproj_median_px"), p90=f("reproj_p90_px"),
+                       p95=f("reproj_p95_px"), n_obs=int(n) if n is not None else None)

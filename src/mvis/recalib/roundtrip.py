@@ -216,6 +216,7 @@ def run_roundtrip(config_path: str, *, out: str | None = None, keep_corrected: b
     cfg2 = CamImuRunConfig.from_yaml(config_path)
     _override_source(cfg2, corrected)     # corrected bag is ros1; distinct name -> fresh cache
     cfg2.output.path = f"{out}/recal/cam_imu.json"
+    cfg2.output.save_mvisdb = False     # the corrected bag is a throwaway; keep no capture of it
     calibrate_cam_imu(cfg2)
 
     rep = roundtrip_report(_with_biases(f"{out}/forward/cam_imu.json"),
