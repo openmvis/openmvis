@@ -102,9 +102,9 @@ def download_file(url: str, destination: Path, *,
     except urllib.error.HTTPError as e:
         if e.code in (401, 403) and _is_hf(url):
             raise PermissionError(
-                f"{url}: HTTP {e.code}. This dataset is gated: accept its terms on "
-                "the Hugging Face page, then run `hf auth login` (older CLI: "
-                "`huggingface-cli login`) or set HF_TOKEN."
+                f"{url}: HTTP {e.code}. This repository is gated or private: if its "
+                "Hugging Face page asks for terms, accept them, then run `hf auth login` "
+                "(older CLI: `huggingface-cli login`) or set HF_TOKEN."
                 + ("" if token else " (no token found)")) from e
         raise
     with response:

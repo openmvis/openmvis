@@ -257,7 +257,7 @@ def test_select_upload_card_keeps_other_sequences(tmp_path, monkeypatch):
 
 def test_dataset_card_licence_for_own_and_partner_recordings(tmp_path):
     # VI-Rig (own) and Looper (partner) are CC BY 4.0, commercial use included,
-    # since 2026-11-25; access stays gated.
+    # since 2026-11-25; access is open (no account) since 2026-12-01.
     catalog = DatasetCatalog.load()
     for key in ("mvis_4imus_3cams", "looper_insight9"):
         card = build_dataset_card(catalog.get(key), [], version_stamp="2026-11-08")
@@ -265,7 +265,7 @@ def test_dataset_card_licence_for_own_and_partner_recordings(tmp_path):
         assert "BY-NC" not in card, key
         assert "commercial use included" in card, key
         assert "by request" not in card, key
-        assert "gated" in card, key
+        assert "gated" not in card, key
 
 
 def test_catalog_urls_are_pinned_to_a_revision():

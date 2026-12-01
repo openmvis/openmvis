@@ -14,8 +14,7 @@ recording. The catalog keys below are what `mvis datasets` uses.
 | `vi_sensor_rigs_5imus` (VI-Rig 5-IMU, 7 bags) | two T265 (4 fisheyes), 5 IMUs | many-IMU rigs |
 | `mvis_4imus_3cams_aruco` (17 bags) | VI-Rig 3-cam with ArUco tags | feature-mode calibration |
 
-Download one sequence (≈7 GB). The sets are gated: the user accepts the terms
-on the Hub once, then `hf auth login` (or `HF_TOKEN`) before downloading.
+Download one sequence (≈7 GB). The sets need no Hugging Face account.
 Sources the catalog has no checksum for are skipped unless `--allow-unverified`
 is passed; say so when it happens.
 
@@ -28,8 +27,7 @@ Datasets land in `$MVIS_DATASETS` (default `~/Datasets`); configs refer to them
 as `${MVIS_DATASETS}/...`.
 
 **Licence**: the VI-Rig (`virig-*`) data are **CC BY 4.0**, commercial use
-included, with gated access on the Hub (accept the terms with name,
-affiliation and intended use). Users of the data
+included; downloads need no account. Users of the data
 cite Calibench-VI and the MVIS paper; the OpenMVIS project entry covers the
 toolbox. The three entries are in [release.md](release.md) and on
 [openmvis.com/about/contributors](https://openmvis.com/about/contributors/).

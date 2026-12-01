@@ -123,8 +123,8 @@ Optional extras: `apriltag` (AprilGrid), `aruco` (opencv-contrib), `ros1` (ROS1
 bags, no ROS needed), `mcap` (MCAP episodes), `viz` (Rerun viewer), `dev`
 (pytest). For development, clone and `pip install -e ".[apriltag,aruco,ros1,dev]"`.
 
-A first calibration on a VI-Rig recording (gated on the Hub: accept the terms,
-then `hf auth login`):
+A first calibration on a VI-Rig recording (the download needs no Hugging Face
+account):
 
 ```bash
 mvis datasets download --select mvis_4imus_3cams/april_01   # ~7 GB to $MVIS_DATASETS

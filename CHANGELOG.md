@@ -5,6 +5,12 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- The Calibench-VI datasets on Hugging Face (`calibench-vi/datasets`, `calibench-vi/community`) need no account
+  since 2026-12-01. The README, licence note, agent docs and dataset cards no longer ask for a login, and the
+  downloader's 401/403 message now speaks of a gated or private repository in general.
+
 ## [0.4.2] — 2026-11-30
 
 Changes since 0.4.1. The same config gives the same calibration as on 0.4.1 (the full regression suite, re-run on
