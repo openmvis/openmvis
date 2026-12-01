@@ -11,6 +11,12 @@ All notable changes to MVIS are recorded here. Versions follow
   since 2026-12-01. The README, licence note, agent docs and dataset cards no longer ask for a login, and the
   downloader's 401/403 message now speaks of a gated or private repository in general.
 
+### Fixed
+
+- `mvis datasets download` failed with "404 Not Found" for every recording hosted in `calibench-vi/datasets` (59
+  files): the catalog pointed at a Hub commit that no longer exists since the repository's history was squashed on
+  2026-11-14. The links now point at the current commit (`22e307a3`); sizes and SHA-256 are unchanged.
+
 ## [0.4.2] — 2026-11-30
 
 Changes since 0.4.1. The same config gives the same calibration as on 0.4.1 (the full regression suite, re-run on
