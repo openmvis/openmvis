@@ -302,6 +302,7 @@ class DetectionPipeline:
         """
         self._last_db = None            # set by the sweep paths (2c-2)
         cam_names = cam_names or loader.cam_names()
+        self._prepare_edge_views(loader)      # before the key: it carries the edge config
         board_config = self._board_config()
 
         # --- Check cache ---
@@ -339,8 +340,14 @@ class DetectionPipeline:
             c.camera_id for c in loader._config.cameras)
         n_cams = len(camera_ids)
         use_parallel = n_cams > 1
+        from mvis.io.detect_pool import resolve_workers
+        workers = resolve_workers(self._board)
 
-        if use_parallel:
+        if workers > 0:
+            logger.info(f"Streaming detection ({n_cams} cameras on {workers} worker processes)...")
+            all_detected, image_sizes, frame_counts = self._bridge_via_sweep(
+                *self._stream_detect_pool(loader, workers))
+        elif use_parallel:
             logger.info(
                 f"Streaming detection ({n_cams} cameras in parallel)...")
             all_detected, image_sizes, frame_counts = \
@@ -368,6 +375,80 @@ class DetectionPipeline:
         return self._subsample_and_return(
             all_detected, image_sizes, {}, cam_names,
             ref_cam, enable_td, target_hz)
+
+    def _prepare_edge_views(self, loader) -> None:
+        """Resolve the board's fisheye edge-view cameras (when on) from each camera's
+        first frames and initial model, before the cache key is computed."""
+        board = self._board
+        if getattr(board, "edge_views", None) is None:
+            return
+        from mvis.detection.fisheye_edge.runtime import CameraProbe, init_model
+        from mvis.detection.fisheye_edge.projection import N_DIST
+        from mvis.io.data_source import make_sources
+        cams = {c.camera_id: c for c in loader._config.cameras}
+        imgs: dict = {}
+        for src, cam_ids in make_sources(list(cams.values())):
+            got = {c: [] for c in cam_ids}
+            seen = 0
+            for image, _ts, i in src:
+                seen += 1
+                if not got[cam_ids[i]]:
+                    got[cam_ids[i]].append(image)
+                if all(got.values()) or seen > 400 * len(cam_ids):
+                    break
+            imgs.update(got)
+        probes, models = {}, {}
+        for cid, c in cams.items():
+            if not imgs.get(cid):
+                continue
+            name = c.topic or c.name or os.path.basename(str(c.source_path).rstrip("/"))
+            h, w = imgs[cid][0].shape[:2]
+            probes[cid] = CameraProbe(name, w, h)
+            dist = c.initial_distortion
+            if dist is None and c.distortion_model in ("kb4", "equidistant", "radtan"):
+                dist = [0.0] * N_DIST[c.distortion_model]
+            models[cid] = init_model(c.distortion_model, c.initial_intrinsics, dist)
+        board.prepare_edge_views(probes, models)
+
+    def _stream_detect_pool(self, loader, workers: int):
+        """Detect the stream on a process pool (`io.detect_pool`): this process reads and
+        decodes, the workers detect and write thumbnails. Same frames as the serial paths."""
+        from mvis.io import detect_pool as P
+        min_pts = self._board.min_points_for_pose()
+        counts: dict[int, int] = {}
+        stamps: dict[int, list] = {}
+        thumb = self._thumb_dir
+        if thumb:
+            thumb.mkdir(parents=True, exist_ok=True)
+
+        def stream():
+            for cid, img, ts in loader.stream():
+                idx = counts.get(cid, 0)
+                counts[cid] = idx + 1
+                yield cid, ts, img, (idx if thumb else None)
+        rt = P.edge_runtime(self._board)
+        results: dict[int, list[FrameObservations]] = {}
+        sizes: dict[int, tuple[int, int]] = {}
+        t0 = time.monotonic()
+        for r in P.pool_map(P.run_arrays, P.batched(stream()), self._board, workers, None,
+                            thumb, rt.get("start_method", "spawn"), rt.get("log_every", 200),
+                            window=workers + 2):
+            f = P.to_frame(r, r[1])
+            cid = r[0]
+            stamps.setdefault(cid, []).append(r[1])
+            results.setdefault(cid, [])
+            self._keep_raw(cid, f)
+            if len(f.observations) >= min_pts:
+                sizes[cid] = f.image_size
+                results[cid].append(f)
+        P.write_thumb_index(thumb, stamps)
+        if thumb:
+            self._thumb_index_started.update(stamps)
+        elapsed = time.monotonic() - t0
+        for cid in sorted(results):
+            logger.info(f"  cam{cid}: {len(results[cid])}/{counts.get(cid, 0)} detected, "
+                        f"{elapsed:.1f}s (process pool)")
+        return results, dict(sorted(sizes.items())), counts
 
     def _store_streams(self, loader) -> dict[int, tuple[str, str]] | None:
         """``{camera_id: (bag, topic)}`` when the shared store applies (a store is
@@ -455,7 +536,8 @@ class DetectionPipeline:
                 progress.read(cid)
                 h, w = img.shape[:2]
                 sizes[cid] = (int(w), int(h))
-                if self._thumb_dir is not None or getattr(self, "_raw", None) is not None:
+                if (self._thumb_dir is not None or getattr(self, "_raw", None) is not None
+                        or getattr(self._board, "edge_views", None) is not None):
                     frame = detect_frame(img, self._board, cid, ts)  # legacy thumbnail / store need obs
                     if self._thumb_dir is not None:
                         self._write_thumbnail(cid, idx, img, frame.observations, ts)

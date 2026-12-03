@@ -46,12 +46,20 @@ def create_board(config: BoardConfig) -> Board:
         if spacing < 1.0:
             spacing = config.tag_size * spacing
 
+        det = getattr(config, "detection", None)
+        if det is None:                      # duck-typed configs without a detection block
+            from mvis.core.config import DetectionConfig
+            det = DetectionConfig()
         return AprilTagBoard(
             rows=config.rows,
             cols=config.cols,
             tag_size=config.tag_size,
             tag_spacing=spacing,
             tag_family=config.tag_family,
+            large_image_threshold=det.large_image_threshold,
+            fast_paths=det.fast_paths,
+            edge_views=det.edge_views,
+            workers=det.workers,
         )
     elif config.board_type == "aruco":
         from mvis.detection.aruco_board import ArucoBoard

@@ -42,8 +42,11 @@ def detect_frame(image: np.ndarray, board, cam_id: int = 0,
 
     ``image`` is a decoded uint8 grayscale array. Image size is recorded as
     (width, height). The detector sets per-corner ``point_id``/``pixel``/``row``.
+    A board with per-camera detection (``AprilTagBoard.detect_camera``: fisheye edge
+    views) is given the camera id.
     """
-    obs = board.detect(image)
+    per_cam = getattr(type(board), "detect_camera", None)     # the class's (mocks have none)
+    obs = per_cam(board, image, cam_id) if per_cam is not None else board.detect(image)
     h, w = image.shape[:2]
     return FrameObservations(camera_id=cam_id, timestamp=float(timestamp),
                              observations=obs, image_size=(int(w), int(h)))

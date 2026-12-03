@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated": "2026-08-29",
+ "generated": "2026-12-03",
  "datasets_root": "~/Datasets",
  "datasets": [
   {
@@ -13,7 +13,110 @@
    "license_bucket": "own",
    "hosting_policy": "host_both_formats",
    "native_format": "rosbag",
-   "notes": "AprilGrid 6x6; hosted on calibench-vi/datasets.",
+   "notes": "AprilGrid 6x6; hosted on calibench-vi/datasets. Lite recordings: the most-exciting 100 s of images as JPEG 95, every IMU message; solve with segment_length 100. Full recordings: mvis_4imus_3cams_full.",
+   "attribution": {
+    "creator": "Yulin Yang (OpenMVIS)",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://huggingface.co/datasets/calibench-vi/datasets",
+    "citation": "Y. Yang, P. Geneva, G. Huang, \"Multi-visual-inertial system: Analysis, calibration, and estimation\", IJRR 2024",
+    "doi": "10.1177/02783649241245726"
+   },
+   "sources": [
+    {
+     "sequence": "april_01",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_01_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_01_lite.bag",
+     "sha256": "1780b6ed624e60a942543b0df9c6fc212351e1977a63c534786cf92283222210",
+     "size_bytes": 1237068895,
+     "suite": null
+    },
+    {
+     "sequence": "april_02",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_02_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_02_lite.bag",
+     "sha256": "a9cf6eb9890827df8e487da1e1ff3529e123eeb4b556ba63f55fb55a73db80cb",
+     "size_bytes": 1243020455,
+     "suite": null
+    },
+    {
+     "sequence": "april_03",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_03_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_03_lite.bag",
+     "sha256": "690b910ac985dc5be6e151997c4935b5ae66c5750267c1207ee8623d36ecb8fb",
+     "size_bytes": 1234389387,
+     "suite": null
+    },
+    {
+     "sequence": "april_04",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_04_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_04_lite.bag",
+     "sha256": "c75cc27b350cf9daaa99306c1fc598b0c7dc6ba73b88e1772dc34958c3da96fa",
+     "size_bytes": 1275492895,
+     "suite": null
+    },
+    {
+     "sequence": "april_05",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_05_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_05_lite.bag",
+     "sha256": "d08db314b28421422cc841f07457c6048bedc082a91a6f3dd99019b78de49d4d",
+     "size_bytes": 1250529274,
+     "suite": null
+    },
+    {
+     "sequence": "april_06",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_06_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_06_lite.bag",
+     "sha256": "1e58bc9f1eebd2ddab21f63b0e8e9309cf185ac8147896e83d60e1f3d8398e09",
+     "size_bytes": 1265833505,
+     "suite": null
+    },
+    {
+     "sequence": "april_07",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_07_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_07_lite.bag",
+     "sha256": "be24b30ca43af6c874bf5330d0d94093e395bdc3e4d90a919fea10ff7b28cfd4",
+     "size_bytes": 1242526286,
+     "suite": null
+    },
+    {
+     "sequence": "april_08",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_08_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_08_lite.bag",
+     "sha256": "5ed52b8710d34a8352157ca632d882e08f8e5bcd8bb7ab4567bf024ca1a00b04",
+     "size_bytes": 1266913953,
+     "suite": null
+    },
+    {
+     "sequence": "april_09",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_09_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_09_lite.bag",
+     "sha256": "2487c6597eab483fb9966b199bd99bc711a6c3490d2c08045bae6de479d96348",
+     "size_bytes": 1282496017,
+     "suite": null
+    },
+    {
+     "sequence": "april_10",
+     "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_10_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/virig_4imus_3cams_april_10_lite.bag",
+     "sha256": "7230bf840ac77ad8d172798662ff94fe4883c71dd59315389e999078320e9c8e",
+     "size_bytes": 1245945490,
+     "suite": null
+    }
+   ],
+   "conversion_chain": []
+  },
+  {
+   "key": "mvis_4imus_3cams_full",
+   "title": "VI-rig 3-cam April (full recordings)",
+   "suites": [
+    "camera_only",
+    "camera_imu"
+   ],
+   "license_bucket": "own",
+   "hosting_policy": "host_both_formats",
+   "native_format": "rosbag",
+   "notes": "AprilGrid 6x6; hosted on calibench-vi/datasets. Full recordings with raw images; the lite copies are mvis_4imus_3cams.",
    "attribution": {
     "creator": "Yulin Yang (OpenMVIS)",
     "license": "CC BY 4.0",
@@ -26,7 +129,7 @@
     {
      "sequence": "april_01",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_01.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_01.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_01.bag",
      "sha256": "d73054db96b82fad371bb1745caa8a8910726bbe44e8431a77f3fe4bc1cdbdb7",
      "size_bytes": 6913564906,
      "suite": null
@@ -34,7 +137,7 @@
     {
      "sequence": "april_02",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_02.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_02.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_02.bag",
      "sha256": "921ff7dc00508474d863e5de5b316750b8b0760ef22f707d58c25c236c9939ce",
      "size_bytes": 7445248139,
      "suite": null
@@ -42,7 +145,7 @@
     {
      "sequence": "april_03",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_03.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_03.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_03.bag",
      "sha256": "1840c2d0c3f3027771825928d87b86de110569a6a45d15b9e692e6f8577462e2",
      "size_bytes": 7350516155,
      "suite": null
@@ -50,7 +153,7 @@
     {
      "sequence": "april_04",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_04.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_04.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_04.bag",
      "sha256": "8c6a91d99e86e50867d6010cf770135f25916d14c495ccf1e178345e510f6ecd",
      "size_bytes": 8107342722,
      "suite": null
@@ -58,7 +161,7 @@
     {
      "sequence": "april_05",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_05.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_05.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_05.bag",
      "sha256": "5d8aa431a53521b96f46f52b14afaf2affa44cce44fde754c867ee58af290e1f",
      "size_bytes": 8486567570,
      "suite": null
@@ -66,7 +169,7 @@
     {
      "sequence": "april_06",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_06.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_06.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_06.bag",
      "sha256": "e297696535c89dc3fe2262352f4e2b4800595987b3b9eb1a4f0fa066b83061f3",
      "size_bytes": 7753590799,
      "suite": null
@@ -74,7 +177,7 @@
     {
      "sequence": "april_07",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_07.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_07.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_07.bag",
      "sha256": "f342499a3f5f81807d16b99421067cef03aaf1fde8238cd6329f1d13295f337d",
      "size_bytes": 7640876808,
      "suite": null
@@ -82,7 +185,7 @@
     {
      "sequence": "april_08",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_08.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_08.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_08.bag",
      "sha256": "f6ad55ecc0248e0ce14c56932f3d6fb3fcc189ce452ff4b5126e5f46e7cd6d7f",
      "size_bytes": 7735969959,
      "suite": null
@@ -90,7 +193,7 @@
     {
      "sequence": "april_09",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_09.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_09.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_09.bag",
      "sha256": "a21301a21825c9d3deaac3318b152571ab960e5c7841fd5940d9e2bf0e6df1b5",
      "size_bytes": 7309990890,
      "suite": null
@@ -98,7 +201,7 @@
     {
      "sequence": "april_10",
      "local_relative_path": "mvis_4imus_3cams/virig_4imus_3cams_april_10.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-3cams/virig_4imus_3cams_april_10.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-3cams/full/virig_4imus_3cams_april_10.bag",
      "sha256": "037c4fa15baccd8ca545c8e1bb7ae2bd80615290c4f5caf20afad528c5dad099",
      "size_bytes": 7177489761,
      "suite": null
@@ -274,7 +377,150 @@
    "license_bucket": "own",
    "hosting_policy": "host_both_formats",
    "native_format": "rosbag",
-   "notes": "ELP rolling-shutter stereo + T265; 15-bag repeatability set.",
+   "notes": "ELP rolling-shutter stereo + T265; 15-bag repeatability set. Lite recordings: the most-exciting 100 s of images as JPEG 95, every IMU message; solve with segment_length 100. Full recordings: mvis_4imus_4cams_full.",
+   "attribution": {
+    "creator": "Yulin Yang (OpenMVIS)",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://huggingface.co/datasets/calibench-vi/datasets",
+    "citation": "Y. Yang, P. Geneva, G. Huang, \"Multi-visual-inertial system: Analysis, calibration, and estimation\", IJRR 2024",
+    "doi": "10.1177/02783649241245726"
+   },
+   "sources": [
+    {
+     "sequence": "bag_01",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_01_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_01_lite.bag",
+     "sha256": "d6c2b4dc6bcacbf3a4140bb498f2de83a71cfb38e11a2db498c8ce0072479b14",
+     "size_bytes": 1323619874,
+     "suite": null
+    },
+    {
+     "sequence": "bag_02",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_02_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_02_lite.bag",
+     "sha256": "d3e00571b6d30a202d5ab78e4fce673aefdb76d4245912cfedef76f4db971e14",
+     "size_bytes": 1376502548,
+     "suite": null
+    },
+    {
+     "sequence": "bag_03",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_03_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_03_lite.bag",
+     "sha256": "0df6bea616d13c83a34323163b9b08282c27b08c88983c231c437cc2c227a103",
+     "size_bytes": 1365693975,
+     "suite": null
+    },
+    {
+     "sequence": "bag_04",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_04_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_04_lite.bag",
+     "sha256": "9d8db5249326b78a06af8bfebe203923f5d5d56469fc1826711b8f45115b6942",
+     "size_bytes": 1370313911,
+     "suite": null
+    },
+    {
+     "sequence": "bag_05",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_05_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_05_lite.bag",
+     "sha256": "c2891802722446d7d6868c8a586d50088742189a72e5ce8afd7634606e18accc",
+     "size_bytes": 1383702004,
+     "suite": null
+    },
+    {
+     "sequence": "bag_06",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_06_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_06_lite.bag",
+     "sha256": "343e194274dd16403010681dcf9dfb40d70fe962bafe0f63add2dfbc996c3f5c",
+     "size_bytes": 1377634420,
+     "suite": null
+    },
+    {
+     "sequence": "bag_07",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_07_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_07_lite.bag",
+     "sha256": "9d9e7db3302fcaef18d100321e9661957aefdf5e26a555374aa565549688a451",
+     "size_bytes": 1356388735,
+     "suite": null
+    },
+    {
+     "sequence": "bag_08",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_08_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_08_lite.bag",
+     "sha256": "a80d10dafc61be64b7413a32c05cc3834ad61ac0df0ed0fa1eb980891b981d87",
+     "size_bytes": 1373721096,
+     "suite": null
+    },
+    {
+     "sequence": "bag_09",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_09_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_09_lite.bag",
+     "sha256": "90ca897987c6539bbdb0d2cdc0390a2a4788db0172b76453950a40a72206f74c",
+     "size_bytes": 1423065822,
+     "suite": null
+    },
+    {
+     "sequence": "bag_10",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_10_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_10_lite.bag",
+     "sha256": "08a10a8e0fb8e6c6b9fa9e9390d0f7f969f0959cc757f46b802928de80f58d72",
+     "size_bytes": 1361913521,
+     "suite": null
+    },
+    {
+     "sequence": "bag_11",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_11_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_11_lite.bag",
+     "sha256": "c76664f620347c2df6e387e2bb512e0200331e0d7ff92711c5ab378b641f8c88",
+     "size_bytes": 1360117347,
+     "suite": null
+    },
+    {
+     "sequence": "bag_12",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_12_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_12_lite.bag",
+     "sha256": "5c5385e8238045369246d4d6c2100c5cefcd6c931d0c1b2ccc64ef5e5f057edc",
+     "size_bytes": 1343800699,
+     "suite": null
+    },
+    {
+     "sequence": "bag_13",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_13_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_13_lite.bag",
+     "sha256": "55bc4ecd406c10cecb4d0e98fea7ddf66f4f2929ee564dd6cc7ef1bbe938a65e",
+     "size_bytes": 1329008006,
+     "suite": null
+    },
+    {
+     "sequence": "bag_14",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_14_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_14_lite.bag",
+     "sha256": "a4be9452bbe6c71924d679685aa9f4d23632c39f020425b86fee2382cf743ee4",
+     "size_bytes": 1314559329,
+     "suite": null
+    },
+    {
+     "sequence": "bag_15",
+     "local_relative_path": "mvis_4imus_4cams/4imus_4cams_15_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/4imus_4cams_15_lite.bag",
+     "sha256": "55612c7c94988f65863c1ceb493b3ae11b1844b55cd2729ad14067d2ccc27ab9",
+     "size_bytes": 1334551691,
+     "suite": null
+    }
+   ],
+   "conversion_chain": []
+  },
+  {
+   "key": "mvis_4imus_4cams_full",
+   "title": "VI-rig 4-cam (full recordings)",
+   "suites": [
+    "camera_only",
+    "camera_imu"
+   ],
+   "license_bucket": "own",
+   "hosting_policy": "host_both_formats",
+   "native_format": "rosbag",
+   "notes": "ELP rolling-shutter stereo + T265; 15-bag repeatability set. Full recordings with raw images; the lite copies are mvis_4imus_4cams.",
    "attribution": {
     "creator": "Yulin Yang (OpenMVIS)",
     "license": "CC BY 4.0",
@@ -287,7 +533,7 @@
     {
      "sequence": "bag_01",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_01.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_01.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_01.bag",
      "sha256": "467bb1a0bf0d5a1a1c991e6b7a8a2720aae486e90fb43d966ae282e8b811ff9b",
      "size_bytes": 8137531618,
      "suite": null
@@ -295,7 +541,7 @@
     {
      "sequence": "bag_02",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_02.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_02.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_02.bag",
      "sha256": "1b81d4e0ba568787e810efe4e3428276b45510f04c4c18f2c12970fc51212056",
      "size_bytes": 7756064615,
      "suite": null
@@ -303,7 +549,7 @@
     {
      "sequence": "bag_03",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_03.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_03.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_03.bag",
      "sha256": "78e46a2a21b5ca95d50dc898b1b0eb7a9b94c902670e10262947db10b70d4783",
      "size_bytes": 7128567198,
      "suite": null
@@ -311,7 +557,7 @@
     {
      "sequence": "bag_04",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_04.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_04.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_04.bag",
      "sha256": "1a1e16719210ffaf65ab58f9577153048da22038be7920a6b87bd7c3d4e50303",
      "size_bytes": 7668135575,
      "suite": null
@@ -319,7 +565,7 @@
     {
      "sequence": "bag_05",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_05.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_05.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_05.bag",
      "sha256": "f06fffe86a4824093ff0878b3f57bd3b1f7b5064ac8eba1b501d7698616fcd2b",
      "size_bytes": 8266188658,
      "suite": null
@@ -327,7 +573,7 @@
     {
      "sequence": "bag_06",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_06.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_06.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_06.bag",
      "sha256": "5963e627aded5d062695cb2d68c56bb85c54c3b56135c9fe20a5e8a729c3c4c1",
      "size_bytes": 7490751382,
      "suite": null
@@ -335,7 +581,7 @@
     {
      "sequence": "bag_07",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_07.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_07.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_07.bag",
      "sha256": "0513d54b2e599fcc34f64c35fe5134634859bbf57f9cbfab502fdccfc2c346f3",
      "size_bytes": 7158436072,
      "suite": null
@@ -343,7 +589,7 @@
     {
      "sequence": "bag_08",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_08.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_08.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_08.bag",
      "sha256": "575f0baf3b0946430a8d772865286104a45dddeba60566e787af439e5e5456de",
      "size_bytes": 7719451418,
      "suite": null
@@ -351,7 +597,7 @@
     {
      "sequence": "bag_09",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_09.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_09.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_09.bag",
      "sha256": "858df19e3c3acfd27dc68e66698910bf8b15a158fe5e1b0450a2e878fb839bae",
      "size_bytes": 7381133022,
      "suite": null
@@ -359,7 +605,7 @@
     {
      "sequence": "bag_10",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_10.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_10.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_10.bag",
      "sha256": "ebac08096b5ab06c6aba85df8452c7e75c2d2775144d5a13c09c968720f693e3",
      "size_bytes": 7627959837,
      "suite": null
@@ -367,7 +613,7 @@
     {
      "sequence": "bag_11",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_11.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_11.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_11.bag",
      "sha256": "fd8388abfe8a09176875a0071fe03ea11baa53eb16a3c4f6ed264903c32dcd21",
      "size_bytes": 7275106997,
      "suite": null
@@ -375,7 +621,7 @@
     {
      "sequence": "bag_12",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_12.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_12.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_12.bag",
      "sha256": "c99377ecd4e54c3a4a057d9bee2de85301a972073b7037f4e0a3756c79f269cf",
      "size_bytes": 7163206692,
      "suite": null
@@ -383,7 +629,7 @@
     {
      "sequence": "bag_13",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_13.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_13.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_13.bag",
      "sha256": "19d70e4fd90af363f9f16aae0a03a4f30be5d3d43abf7cf5944b796ca6a4a559",
      "size_bytes": 7424957102,
      "suite": null
@@ -391,7 +637,7 @@
     {
      "sequence": "bag_14",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_14.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_14.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_14.bag",
      "sha256": "084d0d22fa03503fae2ee01b0a301117e9861b711db96a4345a6b60bb821d3a9",
      "size_bytes": 7103982164,
      "suite": null
@@ -399,7 +645,7 @@
     {
      "sequence": "bag_15",
      "local_relative_path": "mvis_4imus_4cams/4imus_4cams_15.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-4imus-4cams/4imus_4cams_15.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-4imus-4cams/full/4imus_4cams_15.bag",
      "sha256": "b2a4ebe84b53d0d7f8d0399ae15bbcbd3bdaa63d6515e800839580bbe35bfbc4",
      "size_bytes": 7176313548,
      "suite": null
@@ -417,7 +663,86 @@
    "license_bucket": "own",
    "hosting_policy": "host_both_formats",
    "native_format": "rosbag",
-   "notes": "Two T265 rigs (4 fisheyes) + 5 IMUs.",
+   "notes": "Two T265 rigs (4 fisheyes) + 5 IMUs. Lite recordings: the whole recording, images as JPEG 95, every IMU message. Full recordings: vi_sensor_rigs_5imus_full.",
+   "attribution": {
+    "creator": "Yulin Yang (OpenMVIS)",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://huggingface.co/datasets/calibench-vi/datasets",
+    "citation": "Y. Yang, P. Geneva, G. Huang, \"Multi-visual-inertial system: Analysis, calibration, and estimation\", IJRR 2024",
+    "doi": "10.1177/02783649241245726"
+   },
+   "sources": [
+    {
+     "sequence": "bag_01",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_01_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_01_lite.bag",
+     "sha256": "f2462c0b57acd3d819e211e34ce55b02f844b77854fe4a464e32bfaaa132b5a6",
+     "size_bytes": 1465981273,
+     "suite": null
+    },
+    {
+     "sequence": "bag_02",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_02_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_02_lite.bag",
+     "sha256": "f0e1ee4fc54b7d04fec18e5bdd21ad97842a6aaecfd5e4ee25d2e4b87d911f7c",
+     "size_bytes": 1106067922,
+     "suite": null
+    },
+    {
+     "sequence": "bag_03",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_03_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_03_lite.bag",
+     "sha256": "50bd7f4d302b4850962892ce2fc2ea8bba297ca9a1fad814d12be6964e6f4af3",
+     "size_bytes": 1204361068,
+     "suite": null
+    },
+    {
+     "sequence": "bag_04",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_04_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_04_lite.bag",
+     "sha256": "336b97ab0cb29acdf2f1c6d6a85905402e255c3b90e4bf857bd437f1df29f740",
+     "size_bytes": 926669222,
+     "suite": null
+    },
+    {
+     "sequence": "bag_05",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_05_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_05_lite.bag",
+     "sha256": "66ed44966376fef3c075296d3f3a4f2810ce01793f6a1029889bf21b8be44e93",
+     "size_bytes": 946207286,
+     "suite": null
+    },
+    {
+     "sequence": "bag_06",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_06_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_06_lite.bag",
+     "sha256": "025013a494d7934e5e0c3d02c73e90a4062959387fcb6aca4698b0f3340ee1f2",
+     "size_bytes": 1049457718,
+     "suite": null
+    },
+    {
+     "sequence": "bag_07",
+     "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_07_lite.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/5imus_4cams_07_lite.bag",
+     "sha256": "2f16720693183345414e6f80278c469f63989222b65f8b317ed8bd93cc953de0",
+     "size_bytes": 1013844632,
+     "suite": null
+    }
+   ],
+   "conversion_chain": []
+  },
+  {
+   "key": "vi_sensor_rigs_5imus_full",
+   "title": "VI-rig 5-IMU (full recordings)",
+   "suites": [
+    "camera_only",
+    "camera_imu"
+   ],
+   "license_bucket": "own",
+   "hosting_policy": "host_both_formats",
+   "native_format": "rosbag",
+   "notes": "Two T265 rigs (4 fisheyes) + 5 IMUs. Full recordings with raw images; the lite copies are vi_sensor_rigs_5imus.",
    "attribution": {
     "creator": "Yulin Yang (OpenMVIS)",
     "license": "CC BY 4.0",
@@ -430,7 +755,7 @@
     {
      "sequence": "bag_01",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_01.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_01.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_01.bag",
      "sha256": "91c1115263fc38e8c9f5e2d29cde58bf3b66ffb5a09597c7397ce9a80af5d5ab",
      "size_bytes": 5214474757,
      "suite": null
@@ -438,7 +763,7 @@
     {
      "sequence": "bag_02",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_02.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_02.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_02.bag",
      "sha256": "b2a3c2cc3dda140f0ed0ab8c890848cdc1f658396b13b4cf97ed45ac21c7320b",
      "size_bytes": 4001053124,
      "suite": null
@@ -446,7 +771,7 @@
     {
      "sequence": "bag_03",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_03.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_03.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_03.bag",
      "sha256": "adfcb149184457d10b2a51ba268820dd0b5cc1659131a6b0ddfd72f824cf8db7",
      "size_bytes": 4380942525,
      "suite": null
@@ -454,7 +779,7 @@
     {
      "sequence": "bag_04",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_04.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_04.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_04.bag",
      "sha256": "33b6bbdecb7c18f13a6272fca701cb1b641c1b9cf45a361fb7b482cc285dc492",
      "size_bytes": 3323290222,
      "suite": null
@@ -462,7 +787,7 @@
     {
      "sequence": "bag_05",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_05.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_05.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_05.bag",
      "sha256": "d8aa91374c025e41da0bbb0b992187b0eae18355f2f6c8e6b47699ac349b3eea",
      "size_bytes": 3416216351,
      "suite": null
@@ -470,7 +795,7 @@
     {
      "sequence": "bag_06",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_06.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_06.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_06.bag",
      "sha256": "b614516d72717e6a8d3518224c52ac280b90d3f3d6529f1135fe0078bfb02a35",
      "size_bytes": 3828198684,
      "suite": null
@@ -478,7 +803,7 @@
     {
      "sequence": "bag_07",
      "local_relative_path": "vi_sensor_rigs_5imus/5imus_4cams_07.bag",
-     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/22e307a3224c2a2a6350cd91c16bf6f91cdce6f9/virig-5imus-4cams/5imus_4cams_07.bag",
+     "url": "https://huggingface.co/datasets/calibench-vi/datasets/resolve/42151e99a7d58a97d91ff4297cd913f7cdc25a26/virig-5imus-4cams/full/5imus_4cams_07.bag",
      "sha256": "ddded77b6449e2f675f0698723ff29e9267f11b309d0406c05f3403a32a54117",
      "size_bytes": 3677909469,
      "suite": null

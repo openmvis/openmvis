@@ -160,6 +160,34 @@ class TestRotationAlignment:
         assert angle < 5.0
 
 
+    def test_cameras_keeping_different_frame_subsets(self):
+        """Fast rotation; the reference keeps every frame, the camera an irregular subset
+        (it sees the board at other times, as on the D3 dot cabinet). Relative rotations
+        must span the same interval in both streams: pairing each stream's consecutive
+        frames by midpoint time gave ~25% RANSAC inliers and a 30-60 deg error there."""
+        from mvis.calibration.pose_alignment import (estimate_rotation_with_outliers,
+                                                     estimate_translation_with_outliers)
+        rng = np.random.default_rng(3)
+        t = np.arange(300) / 30.0
+        w = np.stack([np.sin(1.3 * t), np.cos(0.7 * t + 1), np.sin(0.9 * t + 2)], 1) * 1.5
+        poses_ref, R = [], np.eye(3)
+        for k in range(len(t)):               # ~90 deg/s, T_board_cam
+            R = R @ gtsam.Rot3.Expmap(w[k] / 30.0).matrix()
+            poses_ref.append(gtsam.Pose3(gtsam.Rot3(R), gtsam.Point3(*(0.3 * R[:, 2]))))
+        T_ext = gtsam.Pose3(gtsam.Rot3.RzRyRx(0.4, -1.1, 2.6), gtsam.Point3(0.05, -0.02, 0.01))
+        poses_cam, ts_cam = _transform_trajectory(poses_ref, T_ext, 0.0, list(t))
+        keep = np.sort(rng.choice(len(t), 90, replace=False))
+        poses_cam = [poses_cam[k] for k in keep]
+        ts_cam = np.asarray(ts_cam)[keep]
+        R_est, out_ref, out_cam = estimate_rotation_with_outliers(
+            poses_ref, t, poses_cam, ts_cam, dt=0.0)
+        err = np.degrees(np.linalg.norm(gtsam.Rot3.Logmap(T_ext.rotation().between(R_est))))
+        assert err < 0.1 and not out_ref and not out_cam
+        t_est, _, _ = estimate_translation_with_outliers(
+            poses_ref, t, poses_cam, ts_cam, R_est, dt=0.0)
+        assert np.allclose(t_est, T_ext.translation(), atol=1e-3)
+
+
 class TestTranslationAlignment:
     def test_recover_translation(self):
         """Recover known extrinsic translation."""

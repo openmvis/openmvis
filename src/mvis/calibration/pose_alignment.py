@@ -42,8 +42,10 @@ logger = logging.getLogger(__name__)
 # PnP Outlier Detection
 # ============================================================
 
-# Board depth (m) in the camera frame a sane board pose has; outside it a pose diverged.
-_BOARD_Z_RANGE = (0.05, 20.0)
+# Range (m) from the camera to each observed board point a sane board pose gives;
+# outside it a pose diverged (collapsed onto the camera, or pushed to infinity). A
+# range, not a camera-frame z: a wide-FOV camera sees board points past 90 deg.
+_BOARD_RANGE = (0.05, 20.0)
 
 
 def velocity_jump_inliers(v, thr) -> np.ndarray:
@@ -577,6 +579,70 @@ def _nearest_pairs(times_ref, times_cam, dt):
     return pairs, max_td
 
 
+def _frame_match_tol(times_ref, times_cam) -> float:
+    """Tolerance for "the same instant": 0.75 x the shortest frame interval in either
+    stream (one frame period at most; a slave camera fired a fraction of a period after
+    the reference still matches)."""
+    gaps = [np.diff(np.asarray(t, float)) for t in (times_ref, times_cam) if len(t) > 1]
+    gaps = np.concatenate(gaps) if gaps else np.zeros(0)
+    gaps = gaps[gaps > 0]
+    return 0.75 * float(gaps.min()) if len(gaps) else 0.0
+
+
+def _matched_frames(times_ref, times_cam, dt):
+    """Index pairs (i, j) of reference and camera frames taken at the same instant
+    (|t_cam[j] + dt - t_ref[i]| < _frame_match_tol), in time order, each j used once."""
+    tol = _frame_match_tol(times_ref, times_cam)
+    pairs, _ = _nearest_pairs(times_ref, times_cam, dt)
+    out, used = [], set()
+    for i, j, d in pairs:
+        if d < tol and j not in used:
+            out.append((i, int(j)))
+            used.add(int(j))
+    return out
+
+
+def _rotation_mean(Rs, n_iter=10) -> np.ndarray:
+    """Karcher mean of rotation matrices (all close to each other)."""
+    from scipy.spatial.transform import Rotation
+    M = Rs[0]
+    for _ in range(n_iter):
+        d = Rotation.from_matrix(np.einsum("ji,njk->nik", M, Rs)).as_rotvec().mean(0)
+        M = M @ Rotation.from_rotvec(d).as_matrix()
+        if np.linalg.norm(d) < 1e-12:
+            break
+    return M
+
+
+def estimate_rotation_direct(poses_ref, ts_ref, poses_cam, ts_cam, dt, threshold=0.05,
+                             min_frames=3):
+    """R_cam_ref from frames taken at the same instant (`_matched_frames`), or None.
+
+    Both cameras see the one fixed board, so each matched frame gives the extrinsic
+    directly: R_cam_ref = R_board_cam^T R_board_ref (poses are T_board_cam) -- the
+    rotation counterpart of what `estimate_translation_with_outliers` does. Consensus:
+    the frame estimate with the most others within `threshold` rad, then the mean of
+    those. (Hand-eye on relative rotations is ill-conditioned when the inter-frame
+    rotation is small: at 3 deg per frame every R is within its 0.1 rad threshold.)
+    Returns (R, outlier ref timestamps, outlier cam timestamps, n_inliers, n_frames)."""
+    from scipy.spatial.transform import Rotation
+    fr = _matched_frames(ts_ref, ts_cam, dt)
+    if len(fr) < min_frames:
+        return None
+    Rs = np.array([poses_cam[j].rotation().matrix().T @ poses_ref[i].rotation().matrix()
+                   for i, j in fr])
+    seeds = Rs[np.unique(np.linspace(0, len(Rs) - 1, min(len(Rs), 200)).astype(int))]
+    rel = Rotation.from_matrix(np.einsum("aji,bjk->abik", seeds, Rs).reshape(-1, 3, 3))
+    ang = np.linalg.norm(rel.as_rotvec(), axis=1).reshape(len(seeds), len(Rs))
+    inl = ang[int(np.argmax((ang < threshold).sum(1)))] < threshold
+    R = _rotation_mean(Rs[inl])
+    inl = np.linalg.norm(Rotation.from_matrix(np.einsum("ji,njk->nik", R, Rs)).as_rotvec(), axis=1) < threshold
+    R = _rotation_mean(Rs[inl])
+    out_ref = {float(ts_ref[i]) for (i, _), ok in zip(fr, inl) if not ok}
+    out_cam = {float(ts_cam[j]) for (_, j), ok in zip(fr, inl) if not ok}
+    return gtsam.Rot3(R), out_ref, out_cam, int(inl.sum()), len(fr)
+
+
 def _match_relative_rotations_with_indices(dR_ref, times_ref, dR_cam, times_cam, dt):
     """Match relative rotations and return matched indices too."""
     pairs, max_td = _nearest_pairs(times_ref, times_cam, dt)
@@ -599,11 +665,26 @@ def estimate_rotation_with_outliers(poses_ref, ts_ref, poses_cam, ts_cam, dt):
     catches cases where cross-model cameras or inaccurate dt produce
     many soft outliers that confuse the default threshold.
     """
+    direct = estimate_rotation_direct(poses_ref, ts_ref, poses_cam, ts_cam, dt)
+    if direct is not None and direct[3] >= max(3, 0.5 * direct[4]):
+        R, out_ref, out_cam, n_in, n_fr = direct
+        angle = np.linalg.norm(gtsam.Rot3.Logmap(R)) * 180 / np.pi
+        logger.info(f"Rotation alignment (same-instant frames): {n_in}/{n_fr} inliers "
+                    f"({n_in / n_fr:.1%}), angle={angle:.2f}deg, outlier frames: "
+                    f"ref={len(out_ref)}, cam={len(out_cam)}")
+        return R, out_ref, out_cam
+    if direct is not None:
+        logger.warning(f"same-instant rotation consensus weak ({direct[3]}/{direct[4]}); "
+                       "falling back to hand-eye")
+
+    # never at the same instant (e.g. different frame rates): hand-eye on each stream's
+    # consecutive frames, paired by their midpoint times
     dR_ref, times_ref = compute_relative_rotations(poses_ref, ts_ref)
     dR_cam, times_cam = compute_relative_rotations(poses_cam, ts_cam)
-
     matched, idx_ref, idx_cam = _match_relative_rotations_with_indices(
         dR_ref, times_ref, dR_cam, times_cam, dt)
+    ends_ref = [(k, k + 1) for k in idx_ref]
+    ends_cam = [(k, k + 1) for k in idx_cam]
 
     if len(matched) < 3:
         return gtsam.Rot3(), set(), set()
@@ -634,18 +715,16 @@ def estimate_rotation_with_outliers(poses_ref, ts_ref, poses_cam, ts_cam, dt):
             f"Rotation alignment poor: {inlier_rate:.1%} inliers. "
             f"Extrinsic R may be unreliable.")
 
-    # Relative rotation pair k involves frames k and k+1.  Convert the
-    # pair-local indices to raw timestamps immediately: integer positions are
-    # not stable after the PnP, rate, and quality filters used by later stages.
+    # Relative-rotation sample k spans frames ends_ref[k] / ends_cam[k].  Convert
+    # them to raw timestamps immediately: integer positions are not stable after
+    # the PnP, rate, and quality filters used by later stages.
     outlier_ref_timestamps = set()
     outlier_cam_timestamps = set()
     inlier_set = set(inliers)
-    for k in range(len(idx_ref)):
+    for k in range(len(ends_ref)):
         if k not in inlier_set:
-            outlier_ref_timestamps.add(float(ts_ref[idx_ref[k]]))
-            outlier_ref_timestamps.add(float(ts_ref[idx_ref[k] + 1]))
-            outlier_cam_timestamps.add(float(ts_cam[idx_cam[k]]))
-            outlier_cam_timestamps.add(float(ts_cam[idx_cam[k] + 1]))
+            outlier_ref_timestamps.update(float(ts_ref[i]) for i in ends_ref[k])
+            outlier_cam_timestamps.update(float(ts_cam[j]) for j in ends_cam[k])
 
     angle = np.linalg.norm(gtsam.Rot3.Logmap(R)) * 180 / np.pi
     logger.info(f"Rotation alignment: {len(inliers)}/{len(matched)} inliers "
@@ -691,6 +770,11 @@ def estimate_translation_with_outliers(poses_ref, ts_ref, poses_cam, ts_cam,
     median of all samples is returned with no outlier frames.
     """
     pairs, max_td = _nearest_pairs(ts_ref, ts_cam, dt)
+    # absolute poses: only frames taken at the same instant agree, so use the tight
+    # frame-match tolerance when that leaves enough pairs (see _match_frame_rotations)
+    tight = _frame_match_tol(ts_ref, ts_cam)
+    if sum(d <= tight for _, _, d in pairs) >= 3:
+        max_td = min(max_td, tight)
 
     R_mat = R_cam_ref.matrix()
     t_estimates = []

@@ -43,7 +43,7 @@ from mvis.calibration.initializer import Initializer
 from mvis.calibration.optimizer import Optimizer, OptimizerOptions
 from mvis.calibration.omni_schedule import (
     PHASED_MODELS, poses_by_frame, solve_phased)
-from mvis.calibration.pose_alignment import _BOARD_Z_RANGE
+from mvis.calibration.pose_alignment import _BOARD_RANGE
 from mvis.io.frame_selector import nearest_ref
 from mvis.calibration.lm_params import LM_LAMBDA_LOWER_DEFAULT, LM_LAMBDA_UPPER_DEFAULT
 from mvis.core import shutter
@@ -66,35 +66,122 @@ _SANITY_DISTORTION_MAX_ABS = 2.0       # any |dist_coeff| above this is bogus
 _SANITY_P95_REGRESSION = 1.5           # pass-2 P95 > 1.5× pass-1 P95 on any cam
 
 
+_DIVERGED_MIN_VALID = 0.9    # fraction of a frame's corners a sane pose must project
+_DIVERGED_PX_FLOOR = 10.0    # px; a frame's median error above max(floor, factor x the
+_DIVERGED_PX_FACTOR = 5.0    # track's median) is a diverged pose, not a noisy frame
+_DIVERGED_FOLD_MARGIN = np.radians(10.0)   # kb: a corner up to this far past the current
+                                           # fit's fold is the fit's limit, not a bad pose
+_PINHOLE_MODELS = frozenset({"radtan", "pinhole", "none"})   # no ray past 90 deg
+
+
+def _project_points(cam, P: np.ndarray) -> np.ndarray:
+    """Camera-frame points (N, 3) -> pixels (N, 2) through `cam`'s own validity rules,
+    NaN rows where the model has no projection. kb4 goes through the vectorized
+    `project_many` (the same kernel, valid past 90 deg up to its fold); any other model
+    through its scalar `project`, the path the factors use (`project_many` would cut
+    every non-kb4 wide-FOV model at z > 0)."""
+    from mvis.camera.batch import project_many
+    if cam.distortion_model_name() in KB_THETA_MODELS:
+        return project_many(cam, P)
+    uv = np.full((len(P), 2), np.nan)
+    for n, p in enumerate(P):
+        try:
+            uv[n] = cam.project(p)
+        except (RuntimeError, ValueError):
+            pass
+    return uv
+
+
+def _camera_model_or_none(dm: str, intrinsics, dist):
+    """The CameraModel of a camera's current fit, or None (with a warning) when it
+    cannot be built; the divergence check then falls back to range tests, plus a
+    per-corner z > 0 test for pinhole models."""
+    from mvis.camera.camera_model import build_camera_model
+    d = np.asarray(dist, float)
+    if dm in KB_THETA_MODELS and len(d) > 4 and not np.any(d[4:]):
+        d = d[:4]                      # zero-padded storage form
+    try:
+        return build_camera_model(dm, np.r_[np.asarray(intrinsics, float)[:4], d])
+    except (ValueError, NotImplementedError) as e:
+        logger.warning(f"diverged-pose check: no {dm} camera model from the current fit "
+                       f"({e}); judging poses without the projection test")
+        return None
+
+
+def _kb_fold_theta(cam) -> float | None:
+    """First fold angle (rad) of a kb camera model's fit, None for other models."""
+    if cam is None or cam.distortion_model_name() not in KB_THETA_MODELS:
+        return None
+    from mvis.camera.kb_domain import kb_valid_domain
+    return kb_valid_domain(np.r_[cam.intrinsics(), cam.distortion()])["max_theta_rad"]
+
+
 def _detect_diverged_poses_from_state(
     poses: list,
-    min_z: float = _BOARD_Z_RANGE[0],
-    max_z: float = _BOARD_Z_RANGE[1],
+    frames: list | None = None,
+    board: Board | None = None,
+    cam=None,
+    rng: tuple[float, float] = _BOARD_RANGE,
+    pinhole: bool = False,
 ) -> set[int]:
-    """Detect diverged board poses from state.board_poses[cid].
+    """Frame indices whose board pose diverged, judged on the corners that frame saw.
 
-    A pose is diverged if the board's Z-depth in camera frame is outside
-    [min_z, max_z]. This catches:
-    - Identity poses (z=0, from optimizer sanity replacement)
-    - Poses pushed behind camera (z<0)
-    - Poses pushed to infinity (z>20m)
+    `poses` (gtsam Pose3 T_board_cam, 4x4 or None) is index-aligned with `frames`
+    (FrameObservations or None). A pose is diverged when it is:
+    - an identity / non-finite pose (the optimizer's sanity replacement), or puts the
+      camera farther than rng[1] from the board origin (pushed to infinity);
+    - or, on the frame's observed corners, fewer than _DIVERGED_MIN_VALID of them have
+      a range from the camera inside `rng` and a valid projection in `cam` (board
+      behind the camera, past a fisheye's fold, collapsed onto it or far away);
+    - or the frame's median reprojection error on those corners exceeds
+      max(_DIVERGED_PX_FLOOR, _DIVERGED_PX_FACTOR x the track's median).
 
-    Args:
-        poses: List of Pose3 or None (frame-indexed).
-        min_z: Minimum board distance in camera frame (meters).
-        max_z: Maximum board distance in camera frame (meters).
+    No camera-frame z test: a fisheye sees corners past 90 deg, so a valid pose can
+    put the board origin, or most of the board, behind the camera's z = 0 plane. For a
+    pinhole the projection test is the old z > 0 one, per corner; with no `cam`,
+    `pinhole=True` keeps that z > 0 test. A kb corner within _DIVERGED_FOLD_MARGIN past
+    the current fit's fold is left out of the reprojection median but not counted
+    invalid (the fit's limit, not the pose's). Without frames, board or cam the
+    corresponding tests are skipped. The reprojection gate is relative: on a track
+    where most poses diverged its median is no anchor (the validity test still is).
 
     Returns:
         Set of frame indices with diverged poses.
     """
-    diverged = set()
+    pts_all = board.all_points_3d() if board is not None else None
+    fold = _kb_fold_theta(cam)
+    diverged, medians = set(), {}
     for fi, pose in enumerate(poses):
         if pose is None:
             continue
-        T_cam_board = pose.inverse()
-        z = T_cam_board.translation()[2]
-        if z < min_z or z > max_z:
+        T = np.asarray(pose.matrix() if hasattr(pose, "matrix") else pose, float)
+        if (not np.isfinite(T).all() or np.allclose(T, np.eye(4))
+                or np.linalg.norm(T[:3, 3]) > rng[1]):
             diverged.add(fi)
+            continue
+        frame = frames[fi] if frames is not None and fi < len(frames) else None
+        if pts_all is None or frame is None or not frame.observations:
+            continue
+        T_cam_board = np.linalg.inv(T)
+        P = pts_all[frame.point_ids] @ T_cam_board[:3, :3].T + T_cam_board[:3, 3]
+        r = np.linalg.norm(P, axis=1)
+        ok = (r >= rng[0]) & (r <= rng[1])
+        if cam is not None:
+            uv = _project_points(cam, P)
+            proj = ok & np.isfinite(uv).all(axis=1)
+            valid = proj
+            if fold is not None:
+                theta = np.arctan2(np.hypot(P[:, 0], P[:, 1]), P[:, 2])
+                valid = proj | (ok & (theta <= fold + _DIVERGED_FOLD_MARGIN))
+        else:
+            proj = valid = ok & (P[:, 2] > 0) if pinhole else ok
+        if valid.mean() < _DIVERGED_MIN_VALID:
+            diverged.add(fi)
+        elif cam is not None and proj.any():
+            medians[fi] = float(np.median(np.linalg.norm(uv[proj] - frame.pixels[proj], axis=1)))
+    if medians:
+        thr = max(_DIVERGED_PX_FLOOR, _DIVERGED_PX_FACTOR * float(np.median(list(medians.values()))))
+        diverged |= {fi for fi, m in medians.items() if m > thr}
     return diverged
 
 
@@ -145,16 +232,47 @@ def _log_kb_valid_domain(result, image_sizes) -> None:
         warn_past_90(accounting.get(cam.camera_id), f"Camera {cam.camera_id}", logger)
 
 
-def _diverged_pose_flags(result) -> list:
-    """Per board pose, whether final cleanup discards it: identity, board behind or too far, an
-    isolated translation jump, or a non-ref camera behind the board."""
+def _ref_frames_by_pose(result, frames: dict | None) -> list:
+    """The ref-camera frame of each of `result`'s board poses (by board_pose_times),
+    None where `frames` has none at that stamp."""
+    by_t = {f.timestamp: f for f in (frames or {}).get(result.reference_camera, [])}
+    times = list(result.board_pose_times)
+    out = [by_t.get(times[i]) if i < len(times) else None
+           for i in range(len(result.board_poses))]
+    n_miss = sum(f is None for f, p in zip(out, result.board_poses) if p is not None)
+    if by_t and n_miss:
+        logger.warning(f"diverged-pose check: {n_miss} board poses have no ref frame at "
+                       f"their stamp; judged on the pose alone")
+    return out
+
+
+def _ref_is_pinhole(result) -> bool:
+    cam = next((c for c in result.cameras if c.camera_id == result.reference_camera), None)
+    return cam is not None and cam.distortion_model in _PINHOLE_MODELS
+
+
+def _ref_camera_model(result):
+    """The CameraModel of `result`'s reference camera, or None."""
+    cam = next((c for c in result.cameras if c.camera_id == result.reference_camera), None)
+    if cam is None:
+        return None
+    return _camera_model_or_none(cam.distortion_model, cam.intrinsics, cam.distortion)
+
+
+def _diverged_pose_flags(result, frames: dict | None = None,
+                         board: Board | None = None) -> list:
+    """Per board pose, whether final cleanup discards it: diverged on the ref camera's
+    observed corners (`_detect_diverged_poses_from_state`; `frames` are the ref-camera
+    frames the result was solved on), the camera behind the board, an isolated
+    translation jump, or a non-ref camera behind the board."""
     n_bp = len(result.board_poses)
     flagged = [False] * n_bp
 
-    # Pass 1: identity + z-depth
-    # Check both directions:
-    #   - Board z in camera frame (T_inv[2,3]): must be > 0.05
-    #   - Camera z in board frame (T[2,3]): must be > 0 (camera in front of board)
+    # Pass 1: identity / diverged on the observed corners, and the camera z in the
+    # board frame (T[2,3]), which must be > 0 (camera in front of the board).
+    bad = _detect_diverged_poses_from_state(
+        result.board_poses, _ref_frames_by_pose(result, frames), board,
+        _ref_camera_model(result), pinhole=_ref_is_pinhole(result))
     translations = []
     for i, bp in enumerate(result.board_poses):
         if bp is None:
@@ -164,14 +282,10 @@ def _diverged_pose_flags(result) -> list:
             flagged[i] = True
             translations.append(None)
             continue
-        T_inv = np.linalg.inv(bp)
-        z_board_in_cam = T_inv[2, 3]
-        z_cam_in_board = bp[2, 3]
-        t = T_inv[:3, 3]
-        translations.append(t)
-        if z_board_in_cam < _BOARD_Z_RANGE[0] or z_board_in_cam > _BOARD_Z_RANGE[1]:
+        translations.append(np.linalg.inv(bp)[:3, 3])
+        if i in bad:
             flagged[i] = True
-        elif z_cam_in_board < 0:
+        elif bp[2, 3] < 0:
             flagged[i] = True  # camera behind board plane
 
     # Pass 2: translation-jump outlier detection.
@@ -259,6 +373,14 @@ def _pass2_is_pathological(pass1: CalibrationResult,
     # meaningful. In that case we trust the overall RMS signal below.
     p1_cams = {c.camera_id: c for c in pass1.cameras}
     p1_by_cam = {e.camera_id: e for e in pass1.reprojection_errors}
+    # a camera scored in pass 1 but with no scored observation in pass 2
+    # (every frame off the pose timeline) escapes the ratio checks below
+    p2_by_cam = {e.camera_id: e for e in pass2.reprojection_errors}
+    for cid, e1 in p1_by_cam.items():
+        e2 = p2_by_cam.get(cid)
+        if e1.num_observations > 0 and (e2 is None or e2.num_observations <= 0):
+            logger.warning(f"  cam{cid}: no scored observations in pass 2")
+            return True
     for e2 in pass2.reprojection_errors:
         e1 = p1_by_cam.get(e2.camera_id)
         if e1 is None or e1.p95 <= 0:
@@ -623,6 +745,7 @@ class CalibrationPipeline:
         self._config = config or PipelineConfig()
         from mvis.calibration.selection_ledger import SelectionLedger
         self.ledger = ledger if ledger is not None else SelectionLedger()
+        self._nonref_synced: dict[int, bool] = {}   # stage4_entry sync verdict per camera
 
     def _sync_pose_identity(self, all_frames, state, where: str) -> None:
         """2c-9 shadow half: after a stage that rewrites state.board_poses,
@@ -649,13 +772,24 @@ class CalibrationPipeline:
         apart. Per-camera gates (min-tag, PnP, outlier rejection) can drop a
         ref frame while keeping its co-frames, which strands them.
 
-        A camera that would lose more than half its frames (an
-        unsynchronized rig) is left alone. Returns ``(frames, poses)``; both
-        unchanged objects when nothing is dropped.
+        A camera that would lose more than half its frames at Stage 4 entry
+        (an unsynchronized rig) is left alone. That verdict is taken once, at
+        ``stage4_entry``, and reused at later stages: after Stage 4 the pipeline
+        itself removes ref frames (diverged poses, residual outliers, the
+        Stage 5 gates), so "most co-frames lost their ref" then says nothing
+        about the rig's sync. A camera paired at Stage 4 entry has every
+        stranded frame dropped later, however many (the joint solve would
+        otherwise interpolate their board pose across the gap). Returns
+        ``(frames, poses)``; both unchanged objects when nothing is dropped.
         """
         if (self._config.optimize_time_offset or ref_cam not in frames
                 or len(frames) < 2):
             return frames, poses
+        # cid -> True when the camera was paired at stage4_entry (synced)
+        if stage == "stage4_entry":
+            self._nonref_synced = {}
+        synced_verdict = (None if stage == "stage4_entry"
+                          else self._nonref_synced)
         tol = self._config.pair_sync_tolerance_s
         # a ref frame is a pose node only if it has a pose and enough points
         # (Optimizer.solve skips the rest)
@@ -678,12 +812,21 @@ class CalibrationPipeline:
             ts = np.array([f.timestamp for f in fr])
             keep = nearest_ref(ts, ref_ts)[1] <= tol
             n_drop = int((~keep).sum())
-            if n_drop == 0 or keep.sum() < 0.5 * len(fr):
+            from_verdict = synced_verdict is not None and cid in synced_verdict
+            if from_verdict:
+                synced = synced_verdict[cid]   # decided at stage4_entry
+            else:
+                synced = not (n_drop and keep.sum() < 0.5 * len(fr))
+                if stage == "stage4_entry":
+                    self._nonref_synced[cid] = synced
+            if n_drop == 0 or not synced:
                 if n_drop:
                     logger.warning(
                         f"  cam{cid}: {n_drop}/{len(fr)} frames have no ref "
-                        f"frame within {tol*1e3:.0f} ms — rig not synchronized? "
-                        f"keeping them")
+                        f"frame within {tol*1e3:.0f} ms ({stage}) — treating "
+                        f"cam{cid} as not synchronized with the ref camera and "
+                        f"keeping them (the joint solve interpolates their "
+                        f"board pose between ref poses)")
                 new_frames[cid] = fr
                 if plist is not None:
                     new_poses[cid] = plist
@@ -692,8 +835,10 @@ class CalibrationPipeline:
             new_frames[cid] = [f for f, k in zip(fr, keep) if k]
             if plist is not None:
                 new_poses[cid] = [p for p, k in zip(plist, keep) if k]
-            logger.info(f"  cam{cid}: dropped {n_drop} frames with no ref "
-                        f"frame within {tol*1e3:.0f} ms ({stage})")
+            why = ", their ref frame removed after Stage 4 entry" if from_verdict else ""
+            logger.info(f"  cam{cid}: dropped {n_drop}/{len(fr)} frames with "
+                        f"no ref frame within {tol*1e3:.0f} ms{why} ({stage}); "
+                        f"{len(new_frames[cid])} left")
         if not changed:
             return frames, poses
         self.ledger.diff(frames, new_frames, stage, "unpaired_ref")
@@ -742,6 +887,7 @@ class CalibrationPipeline:
         """
         state = PipelineState()
         state.timer = Timer()
+        self._nonref_synced = {}
         camera_ids = sorted(all_frames.keys())
         # 2c-14: the carrier enters by the FRONT DOOR. An explicitly passed
         # db becomes the ledger's write-through target; the ledger-constructed
@@ -1051,28 +1197,23 @@ class CalibrationPipeline:
             _log_stage_comparison("Stage 2 -> Stage 4 comparison",
                                   state.single_cam_results, result)
 
-        # Detect diverged board poses after Stage 4 (ref camera poses).
-        # Criteria: board z-depth in camera frame outside [0.05, 20]m.
-        # These are mapped to frame timestamps and removed before Stage 5
-        # rebuild so the factor graph is reconstructed without them.
+        # Detect diverged board poses after Stage 4 (ref camera poses), on the corners
+        # each ref frame saw (_detect_diverged_poses_from_state). These are mapped to
+        # frame timestamps and removed before Stage 5 rebuild so the factor graph is
+        # reconstructed without them.
         diverged_s5_timestamps = set()
         if result is not None and result.board_poses_gtsam:
-            n_diverged = 0
-            for bi, pose in enumerate(result.board_poses_gtsam):
-                if pose is None:
-                    continue
-                T_board_cam = pose.inverse()
-                z = T_board_cam.translation()[2]
-                if z < _BOARD_Z_RANGE[0] or z > _BOARD_Z_RANGE[1]:
-                    n_diverged += 1
-                    # Map B-variable index to timestamp for frame removal
-                    if bi < len(result.board_pose_times):
-                        diverged_s5_timestamps.add(result.board_pose_times[bi])
-            if n_diverged > 0:
+            diverged_bi = _detect_diverged_poses_from_state(
+                result.board_poses_gtsam,
+                _ref_frames_by_pose(result, frames_for_joint), self._board,
+                _ref_camera_model(result), pinhole=_ref_is_pinhole(result))
+            diverged_s5_timestamps = {result.board_pose_times[bi] for bi in diverged_bi
+                                      if bi < len(result.board_pose_times)}
+            if diverged_bi:
                 logger.warning(
-                    f"Stage 4: {n_diverged}/{len(result.board_poses_gtsam)} "
-                    f"board poses diverged (z outside [0.05, 20]m) — "
-                    f"will be removed before Stage 5 rebuild")
+                    f"Stage 4: {len(diverged_bi)}/{len(result.board_poses_gtsam)} "
+                    f"board poses diverged (corners out of range, unprojectable or "
+                    f"far off) — will be removed before Stage 5 rebuild")
 
         # Store first-pass result for external consumers (e.g. ablation script
         # that wants to report pass1 vs pass2).
@@ -1090,8 +1231,12 @@ class CalibrationPipeline:
             # for frames whose timestamps match diverged B-variables.
             frames_for_rerun = frames_for_joint
             if diverged_s5_timestamps:
-                import copy
-                frames_for_rerun = copy.copy(all_frames)
+                # the frames pass 1 solved (as in the no-diverged branch), with
+                # fresh lists: blanking below must not reach all_frames /
+                # frames_for_joint / self.first_pass_frames. The same-instant
+                # non-ref frames are dropped by the stage5_gate pairing step.
+                frames_for_rerun = {c: list(fr)
+                                    for c, fr in frames_for_joint.items()}
                 ref_frames = frames_for_rerun.get(ref_cam, [])
                 n_removed = 0
                 for fi, frame in enumerate(ref_frames):
@@ -1121,14 +1266,13 @@ class CalibrationPipeline:
                 )
 
         # Final cleanup on the output result: mark diverged poses as None
-        # so they don't appear in the HTML report's 3D plot or error analysis.
-        # Four criteria:
-        #   1. Identity matrices (from norm sanitizer)
-        #   2. Board behind camera (z < 0.05m in camera frame)
-        #   3. Board too far (z > 20m in camera frame)
-        #   4. Translation jump: pose far from temporal neighbors
+        # so they don't appear in the HTML report's 3D plot or error analysis
+        # (_diverged_pose_flags: identity / diverged on the observed corners,
+        # camera behind the board, translation jump from temporal neighbors).
         if result is not None and result.board_poses:
-            flagged = _diverged_pose_flags(result)
+            flagged = _diverged_pose_flags(
+                result, self.first_pass_frames if result is pass1_result
+                else self.second_pass_frames, self._board)
             n_bp = len(flagged)
             n_final_diverged = 0
             for i in range(n_bp):
@@ -1153,7 +1297,8 @@ class CalibrationPipeline:
                     count_corners, result, self.second_pass_frames, self._board, image_sizes,
                     before_filter=rerun_input, after_filter=self.filter_kept_frames,
                     pass1=pass1_result, pass1_frames=self.first_pass_frames,
-                    pass1_bad_poses=_diverged_pose_flags(pass1_result))
+                    pass1_bad_poses=_diverged_pose_flags(
+                        pass1_result, self.first_pass_frames, self._board))
         self._finish_corner_accounting(result)
         _log_kb_valid_domain(result, image_sizes)
 
@@ -1720,8 +1865,10 @@ class CalibrationPipeline:
             corners_per_tag = 4 if hasattr(self._board, "_num_tags") and \
                 self._board._num_tags > 0 else 1
 
+            cam_model = _camera_model_or_none(dm, state.intrinsics[cid], state.dist_coeffs[cid])
             diverged = _detect_diverged_poses_from_state(
-                state.board_poses.get(cid, []), min_z=_BOARD_Z_RANGE[0], max_z=_BOARD_Z_RANGE[1])
+                state.board_poses.get(cid, []), all_frames.get(cid, []), self._board, cam_model,
+                pinhole=dm in _PINHOLE_MODELS)
             pose_track_length = len(state.board_poses.get(cid, []))
             logger.info(f"  Camera {cid}: diverged pose check: "
                         f"{len(diverged)}/{pose_track_length} flagged")
@@ -1771,8 +1918,9 @@ class CalibrationPipeline:
                                 result_r, len(clean_frames), clean_poses)
                         # Check for remaining diverged (remove only, no reopt)
                         diverged2 = _detect_diverged_poses_from_state(
-                            state.board_poses.get(cid, []),
-                            min_z=_BOARD_Z_RANGE[0], max_z=_BOARD_Z_RANGE[1])
+                            state.board_poses.get(cid, []), all_frames[cid], self._board,
+                            _camera_model_or_none(dm, cam_r.intrinsics, cam_r.distortion),
+                            pinhole=dm in _PINHOLE_MODELS)
                         if diverged2:
                             logger.info(
                                 f"  Camera {cid}: {len(diverged2)} remaining "
@@ -2078,11 +2226,26 @@ class CalibrationPipeline:
             filtered_frames, new_poses = self._drop_unpaired_nonref(
                 filtered_frames, new_poses, ref_cam, "stage5_gate")
 
+            # A camera left without a posed frame has nothing to solve —
+            # rebuilding without it would leave its K/E unconstrained.
+            empty = [c for c in active
+                     if not any(p is not None
+                                for p in (new_poses or {}).get(c, []))]
+            if empty:
+                logger.warning(
+                    f"Stage 5: no posed frames left for camera(s) {empty} — "
+                    f"keeping pass-1 result")
+                self.ledger.unmark("stage5_")
+                return first_result
+
             # Warm-start: replace PnP poses with Stage 4 optimized poses
             # for frames that passed the reprojection gate. Frames rejected
-            # by PnP (pose = None) stay rejected.
+            # by PnP (pose = None) stay rejected. Stage 4's poses are the ref
+            # camera's B variables (T_board_ref), so only ref frames take
+            # them; a non-ref camera keeps its own-frame PnP pose (the solve
+            # reads only whether it is None).
             n_warm = 0
-            for cid in new_poses:
+            for cid in (ref_cam,) if ref_cam in new_poses else ():
                 frames = filtered_frames.get(cid, [])
                 for fi, pose in enumerate(new_poses[cid]):
                     if pose is None:

@@ -95,8 +95,10 @@ def generate_calibration_report(
 
         cam = projector.camera(cam_id)
         # frames off every pose node were dropped by the solve; not scored (NaN). A non-ref camera
-        # that would lose over half its frames is an unsynced rig the solve kept interpolating
-        # (CalibrationPipeline._drop_unpaired_nonref leaves it alone), so it keeps them here too.
+        # that would lose over half its frames is taken as an unsynced rig the solve kept
+        # interpolating, so it keeps them here too. (The pipeline takes that verdict once, at
+        # Stage 4 entry, in CalibrationPipeline._drop_unpaired_nonref; this re-derives it from
+        # the final frames and can disagree when Stage 5 dropped ref frames.)
         brackets = [projector.solved_bracket(cam, f.timestamp) for f in frames]
         if not cam.is_ref and 2 * sum(b is None for b in brackets) > len(brackets):
             brackets = [projector.bracket(f.timestamp) for f in frames]

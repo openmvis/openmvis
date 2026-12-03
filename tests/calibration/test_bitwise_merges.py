@@ -653,10 +653,11 @@ def test_velocity_jump_inliers_matches_the_three_frozen_loops():
         assert _same(new, _frozen_jump_loop_sfm(v, thr, n))
 
 
-def test_board_z_range_is_the_old_literal():
-    from mvis.calibration.pose_alignment import _BOARD_Z_RANGE
-    assert _BOARD_Z_RANGE == (0.05, 20.0)
-    assert [type(x) for x in _BOARD_Z_RANGE] == [float, float]
+def test_board_range_is_the_old_literal():
+    # the old z bounds, now the range of each observed corner (diverged-pose check)
+    from mvis.calibration.pose_alignment import _BOARD_RANGE
+    assert _BOARD_RANGE == (0.05, 20.0)
+    assert [type(x) for x in _BOARD_RANGE] == [float, float]
 
 
 # ---------------------------------------------------------------------------

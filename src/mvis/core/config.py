@@ -45,6 +45,18 @@ class DetectionConfig:
     module_px_target: float = 25.0   # target module size for adaptive scale
     early_stop_rate: float = 0.95    # stop scales when this coverage reached
     moderate_rate: float = 0.70      # below this, try 3rd adaptive scale
+    # aprilgrid Detector.large_image_threshold: images larger than this are searched for
+    # quads at this size. None = aprilgrid's default (1000); a value changes the cache key.
+    large_image_threshold: float | None = None
+    # bit-identical aprilgrid fast paths (detection/aprilgrid_fast.py); not in the cache key
+    fast_paths: bool = True
+    # detection worker processes for the cam-IMU loaders and camera-only runs
+    # (io/detect_pool.py): None = serial, or `auto` when edge views are on; `auto` =
+    # physical cores; 0 = serial. Pool output equals serial detection; not in the cache key.
+    workers: int | str | None = None
+    # fisheye edge views (detection/fisheye_edge, doc/fisheye_edge_views.md):
+    # {enabled: false, preset, defaults, cameras, runtime}. Off by default.
+    edge_views: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -550,6 +562,10 @@ class CamImuCalibConfig:
                                     # (False = global shutter; per-cam override)
     rolling_mode: int = 0           # RS row convention: 0 top / 1 mid / 2 bottom
     max_interp_dt: float = 0.3      # frames bracketed by a longer state drop
+    # States sit at the base camera's frames; True adds states at the other cameras'
+    # frames inside base gaps > max_interp_dt and before / after the base frames (within
+    # the IMU), where those frames were otherwise dropped. A no-op for one camera.
+    fill_state_gaps: bool = True
     # Dense pose knots (the chord-error fix). The
     # vision factors interpolate the pose between the two bracketing states with a
     # constant twist (SO(3) geodesic + linear position), so with states only at the

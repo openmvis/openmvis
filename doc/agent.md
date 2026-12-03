@@ -105,10 +105,19 @@ and the reference for what a good calibration recording looks like:
 | `mvis_4imus_4cams` | ELP rolling-shutter stereo + T265, 4 IMUs |
 | `vi_sensor_rigs_5imus` | two T265 (four fisheyes), 5 IMUs |
 
+The three AprilGrid keys download the lite recordings (0.9 to 1.5 GB each: JPEG 95 images, every IMU message; the
+4-IMU sets keep the most-exciting 100 s of images, so solve them with `input.segment_length: 100`). The full
+recordings with raw images are the same keys with `_full` appended.
+
 ```bash
 mvis datasets list --dataset mvis_4imus_3cams
 mvis datasets download --select mvis_4imus_3cams/april_01
 ```
+
+`mvis datasets shrink --in FULL.bag --out SMALL.bag --window auto --topic-rate TOPIC=HZ`
+writes a smaller copy of a ROS1 bag: fewer (or PNG/JPEG) images, every other
+message unchanged. The options are in the skill's
+[datasets.md](../.claude/skills/mvis-calibrate/references/datasets.md).
 
 Licence: VI-Rig (`virig-*`) data are CC BY 4.0, commercial use included;
 downloads need no account. Cite Calibench-VI, the MVIS paper and the OpenMVIS

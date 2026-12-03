@@ -76,3 +76,23 @@ def test_motion_mode_real_bag_skips_static_start():
         f"Motion window starts only {lo - bag_first:.1f}s past bag start; "
         "expected ≥10s to skip static section"
     )
+
+
+def test_warns_when_detections_cover_only_part_of_the_motion_window(caplog):
+    """A lite bag with images for another window: the IMU-chosen window reaches past the images."""
+    import logging
+
+    import numpy as np
+
+    from mvis.cli.main import _warn_window_coverage
+    full = {"t_cam": np.arange(100.0, 180.0, 0.1)}       # the whole 80 s window
+    part = {"t_cam": np.arange(120.0, 180.0, 0.1)}       # images start 20 s into it
+    none = {"t_cam": np.array([])}
+    with caplog.at_level(logging.WARNING, logger="mvis"):
+        _warn_window_coverage([full, part, none], ["/a", "/b", "/c"], (100.0, 180.0))
+    assert [r.args[0] for r in caplog.records] == ["/b"]
+    assert "segment_length" in caplog.text and "59.9 s of the 80.0 s" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="mvis"):
+        _warn_window_coverage([part], ["/b"], None)       # manual window: nothing to compare with
+    assert not caplog.records

@@ -21,17 +21,38 @@ Thin by design — all logic lives in catalog.py / download.py.
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
 from .catalog import DatasetCatalog
 
 
+def _window(text):
+    if text == "auto":
+        return text
+    try:
+        t0, t1 = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected auto or T0,T1") from None
+    return t0, t1
+
+
+def _topic_rate(text):
+    topic, _, hz = text.rpartition("=")
+    try:
+        if not topic:
+            raise ValueError(text)
+        return topic, float(hz)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected TOPIC=HZ") from None
+
+
 def add_datasets_subparser(subparsers) -> None:
     p = subparsers.add_parser(
         "datasets", help="Download / verify the calibration dataset catalog")
     p.add_argument("action", choices=["list", "download", "verify", "convert",
-                                      "upload", "export-recipes"])
+                                      "upload", "export-recipes", "shrink"])
     p.add_argument("--mcap", action="store_true",
                    help="also emit a ROS2/mcap twin per produced bag")
     p.add_argument("--dry-run", action="store_true",
@@ -39,8 +60,33 @@ def add_datasets_subparser(subparsers) -> None:
     p.add_argument("--allow-unverified", action="store_true",
                    help="download: also fetch sources the catalog has no "
                         "sha256 for (no integrity check; skipped otherwise)")
-    p.add_argument("--out", default="recipes",
-                   help="export-recipes: output directory (default: recipes)")
+    p.add_argument("--out",
+                   help="export-recipes: output directory (default: recipes); "
+                        "shrink: the new bag (never overwritten)")
+    p.add_argument("--in", dest="src", metavar="BAG",
+                   help="shrink: the ROS1 bag to make a smaller copy of")
+    p.add_argument("--window", type=_window, metavar="auto|T0,T1",
+                   help="shrink: keep images inside this window only (absolute "
+                        "seconds); auto = the motion window MVIS picks from the "
+                        "IMU data (default: whole recording)")
+    p.add_argument("--segment-length", type=float, default=80.0, metavar="SECONDS",
+                   help="shrink: length of the auto window (default 80)")
+    p.add_argument("--margin", type=float, default=0.0, metavar="SECONDS",
+                   help="shrink: extra image time kept on each side of the window")
+    p.add_argument("--rate", type=float, metavar="HZ",
+                   help="shrink: rate cap for every image topic (default: all frames)")
+    p.add_argument("--topic-rate", action="append", default=[], type=_topic_rate,
+                   metavar="TOPIC=HZ", help="shrink: rate cap for one image topic, "
+                                            "repeatable; overrides --rate")
+    p.add_argument("--codec", choices=["raw", "png", "jpeg"], default="raw",
+                   help="shrink: raw keeps sensor_msgs/Image; png (lossless) and "
+                        "jpeg write sensor_msgs/CompressedImage on the same topic")
+    p.add_argument("--jpeg-quality", type=int, default=95, choices=range(1, 101), metavar="1-100",
+                   help="shrink: JPEG quality (default 95)")
+    p.add_argument("--png-level", type=int, default=3, choices=range(0, 10), metavar="0-9",
+                   help="shrink: PNG compression level (default 3)")
+    p.add_argument("--no-hash", action="store_true",
+                   help="shrink: leave the source sha256 out of the sidecar")
     p.add_argument("--suite", choices=["camera-only", "camera-imu"],
                    help="restrict to one test-suite's sequences")
     p.add_argument("--dataset", help="one dataset key")
@@ -76,8 +122,32 @@ def run_datasets_command(args) -> int:
     suite = args.suite.replace("-", "_") if args.suite else None
     if args.action == "export-recipes":
         from .recipe_export import export_standalone_recipes
-        for path in export_standalone_recipes(args.out):
+        for path in export_standalone_recipes(args.out or "recipes"):
             print(f"wrote {path}")
+        return 0
+    if args.action == "shrink":
+        if not args.src or not args.out:
+            raise SystemExit("mvis datasets shrink: --in SRC.bag and --out DST.bag are required")
+        from rosbags.rosbag1 import ReaderError, WriterError
+        from .converters.rosbag_shrink import shrink_rosbag
+        try:
+            info = shrink_rosbag(
+                args.src, args.out, window=args.window, margin=args.margin, rate=args.rate,
+                topic_rates=dict(args.topic_rate), codec=args.codec,
+                jpeg_quality=args.jpeg_quality, png_level=args.png_level,
+                segment_length=args.segment_length, hash_source=not args.no_hash)
+        except (ValueError, OSError, ReaderError, WriterError) as e:
+            raise SystemExit(f"mvis datasets shrink: {e}") from None
+        if info["window"]:
+            print("window [{:.4f}, {:.4f}] s".format(*info["window"]))
+        for topic, t in info["topics"].items():
+            print(f"{topic}: kept {t['frames_kept']} of {t['frames_in']} frames")
+            if t.get("rethin_keeps", t["frames_kept"]) < t["frames_kept"]:
+                print(f"warning: {topic}: a solve that thins to {t['rate_hz']:g} Hz again keeps only "
+                      f"{t['rethin_keeps']} of them (frames paired with {t['paired_with']})")
+        print(f"wrote {args.out}: {info['output']['size_bytes'] / 1e9:.2f} GB "
+              f"(source {info['source']['size_bytes'] / 1e9:.2f} GB), "
+              f"{info['other_messages']} other messages copied unchanged")
         return 0
     failed = 0
     uploaded = 0

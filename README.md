@@ -127,10 +127,16 @@ A first calibration on a VI-Rig recording (the download needs no Hugging Face
 account):
 
 ```bash
-mvis datasets download --select mvis_4imus_3cams/april_01   # ~7 GB to $MVIS_DATASETS
-mvis check -c examples/regression/mvis_4imus_3cams/cam_imu_april_01.yaml
-mvis run   -c examples/regression/mvis_4imus_3cams/cam_imu_april_01.yaml
+mvis datasets download --select mvis_4imus_3cams/april_01   # 1.2 GB lite recording to $MVIS_DATASETS
+mvis check -c examples/quickstart/cam_imu_virig_april_01_lite.yaml
+mvis run   -c examples/quickstart/cam_imu_virig_april_01_lite.yaml
 ```
+
+The VI-Rig keys download the lite recordings (images as JPEG 95, every IMU
+message; the two 4-IMU sets keep the most-exciting 100 s of images, so solve
+them with `input.segment_length: 100`). The full recordings with raw images are under
+`mvis_4imus_3cams_full`, `mvis_4imus_4cams_full` and `vi_sensor_rigs_5imus_full`;
+the regression configs in `examples/regression/` use those.
 
 The run writes the calibration YAML, a JSON result and an HTML report next to
 the config's `output_file`.

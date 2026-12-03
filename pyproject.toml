@@ -55,7 +55,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-apriltag = ["aprilgrid>=0.5"]
+apriltag = ["aprilgrid>=0.5,<0.6"]   # aprilgrid_fast copies 0.5 logic; re-check before raising
 # NOTE: opencv-contrib-python and the base opencv-python dependency both provide
 # `cv2`; pip installs both and the last one wins. Prefer `pip install pymvis[aruco]`
 # in a clean env, or uninstall opencv-python first if cv2 misbehaves.

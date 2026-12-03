@@ -60,6 +60,10 @@ def validate_config(config: CalibrationConfig) -> list[str]:
         errors.append(f"Invalid corner_subsample: '{config.corner_subsample}'")
     if b.detection.early_stop_rate < 0.5:
         errors.append("detection.early_stop_rate < 0.5 is too aggressive")
+    from mvis.detection.fisheye_edge.checks import check_detection
+    topics = [c.topic or c.name or f"cam{c.camera_id}" for c in config.cameras]
+    for status, _fid, msg in check_detection(b.detection, b.board_type, topics=topics):
+        errors.append(msg if status == "fail" else f"WARNING: {msg}")
 
     # --- Cameras ---
     if not config.cameras:

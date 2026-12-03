@@ -65,6 +65,47 @@ def test_exact_length_bag_is_selectable():
     assert lo == 0.0 and abs((hi - lo) - 80.0) < 1e-6
 
 
+def _moving(t, lo, hi):
+    """IMU that is quiet except between lo and hi (s)."""
+    w = np.zeros((len(t), 3)); a = np.tile([0.0, 0.0, 9.81], (len(t), 1))
+    m = (t >= lo) & (t < hi)
+    w[m, 0] = np.sin(2 * np.pi * 1.0 * t[m]); a[m, 0] = 2.0 * np.sin(2 * np.pi * 1.3 * t[m])
+    return w, a
+
+
+def test_stale_first_stamps_do_not_pull_the_window_before_the_recording():
+    # VI-Rig: the first messages of /t265/imu carry header stamps from 160-270 s before the
+    # recording. The window must lie inside the real data, and the 5 s grid must not move.
+    t = 1000.0 + np.arange(0.0, 130.0, 0.005)
+    w, a = _moving(t, 1000.0, 1040.0)             # the motion is at the very start
+    clean = select_motion_window([_imu(t, w, a)], segment_length=80.0)
+    stale_t = np.concatenate(([1000.0 - 162.558, 1000.0 - 162.553, 1000.0 - 162.548], t))
+    stale = select_motion_window([_imu(stale_t, np.vstack((w[:3], w)), np.vstack((a[:3], a)))], segment_length=80.0)
+    assert stale is not None
+    assert stale[0] >= t[0] - 1e-6 and stale[1] <= t[-1] + 1e-6     # inside the recording
+    assert abs(stale[0] - clean[0]) < 5.0                           # the same stretch, at most one grid step off
+    assert (stale[0] - stale_t[0]) % 5.0 == pytest.approx(0.0, abs=1e-6) or \
+        (stale[0] - stale_t[0]) % 5.0 == pytest.approx(5.0, abs=1e-6)  # grid still counted from the earliest stamp
+
+
+def test_a_window_already_inside_the_recording_is_unchanged_by_stale_stamps():
+    # The motion is late in the bag: with or without the fix the same grid point wins.
+    t = 2000.0 + np.arange(0.0, 200.0, 0.005)
+    w, a = _moving(t, 2110.0, 2190.0)
+    stale_t = np.concatenate(([2000.0 - 185.783], t))
+    got = select_motion_window([_imu(stale_t, np.vstack((w[:1], w)), np.vstack((a[:1], a)))], segment_length=80.0)
+    grid = stale_t[0] + 5.0 * np.arange(0, 80)
+    best = grid[np.argmin(np.abs(grid - 2110.0))]
+    assert got[0] in (pytest.approx(best), pytest.approx(best - 5.0), pytest.approx(best + 5.0)) and got[0] >= t[0]
+
+
+def test_real_data_shorter_than_the_segment_returns_none_despite_stale_stamps():
+    t = 3000.0 + np.arange(0.0, 60.0, 0.005)
+    w, a = _moving(t, 3010.0, 3050.0)
+    stale_t = np.concatenate(([3000.0 - 270.9], t))
+    assert select_motion_window([_imu(stale_t, np.vstack((w[:1], w)), np.vstack((a[:1], a)))], segment_length=80.0) is None
+
+
 def test_deterministic():
     t = np.arange(0.0, 200.0, 0.01); rng = np.zeros((len(t), 3)); rng[:, 0] = np.sin(t)
     a = select_motion_window([_imu(t, rng, rng)], 80.0)

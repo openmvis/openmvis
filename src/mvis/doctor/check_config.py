@@ -275,6 +275,42 @@ def _check_charuco(bc) -> list:
     return out
 
 
+def _check_detection(cfg, mode) -> list:
+    """board.detection: large_image_threshold, fast_paths, workers and the fisheye
+    edge_views block (keys, preset, models, camera keys against the run's cameras)."""
+    from mvis.detection.fisheye_edge.checks import check_detection
+    topics = init_models = None
+    if mode == "cam-imu":
+        topics = list(cfg.input.cam_topics or [])
+        if cfg.camera_input.path and os.path.exists(cfg.camera_input.path):
+            try:
+                from mvis.io.camera_input import load_camera_intrinsics
+                specs = load_camera_intrinsics(cfg.camera_input.path)
+                init_models = [{"type": s["distortion_model"],
+                                "params": list(s["intrinsics"]) + list(s["distortion_coeffs"])}
+                               for s in specs]
+                topics = topics or [s.get("rostopic") for s in specs]
+            except Exception:                   # noqa: BLE001  (reported by the prior checks)
+                init_models = None
+    else:
+        cams = cfg.input.cameras or []
+        topics = [c.topic or c.name or os.path.basename(str(c.source_path).rstrip("/"))
+                  for c in cams]
+        init_models = [({"type": c.distortion_model, "params": list(c.initial_intrinsics)
+                         + list(c.initial_distortion or [])} if c.initial_intrinsics else None)
+                       for c in cams]
+    out = [Finding(fid, "board", status, msg)
+           for status, fid, msg in check_detection(cfg.board.detection, cfg.board.board_type,
+                                                   topics=topics or None,
+                                                   init_models=init_models)]
+    ev = cfg.board.detection.edge_views or {}
+    if ev.get("enabled") and not any(f.status == "fail" for f in out):
+        out.append(Finding("board.detection.edge_views", "board", "pass",
+                           f"fisheye edge views on (preset {ev.get('preset') or 'none'}); "
+                           "the run logs each camera's resolved layout"))
+    return out
+
+
 def _exists(out, fid, subject, path, what):
     if path and not os.path.exists(path):
         out.append(Finding(fid, subject, "fail", f"{what} not found: {path}"))
@@ -326,6 +362,7 @@ def check_config(path: str) -> list:
                                f"tag_size {ts} must be in metres"))
     elif b.get("board_type") == "charuco":
         out += _check_charuco(cfg.board)
+    out += _check_detection(cfg, mode)
 
     if mode == "cam-imu":
         ci, cin = cfg.input, cfg.camera_input

@@ -164,7 +164,7 @@ def test_upload_dry_run_reports_not_converted(monkeypatch, tmp_path):
 
 def test_virig_mcap_twin_lands_beside_hosted_bag(monkeypatch, tmp_path):
     catalog = DatasetCatalog.load()
-    dataset = catalog.get("mvis_4imus_3cams")     # native rosbag, hosted
+    dataset = catalog.get("mvis_4imus_3cams_full")     # native rosbag, hosted
     source = dataset.get_sequence("april_01")
     twin = tmp_path / Path(source.local_relative_path).with_suffix(".mcap").name
     twin.mkdir()                                   # ROS2 folder bag
@@ -177,7 +177,7 @@ def test_virig_mcap_twin_lands_beside_hosted_bag(monkeypatch, tmp_path):
         runner=lambda cmd, check: calls.append(cmd))
     assert report == {"april_01": "ok"}
     (call, sources) = calls                        # no card for rosbag-native
-    assert call[4] == ("virig-4imus-3cams/"
+    assert call[4] == ("virig-4imus-3cams/full/"
                        "virig_4imus_3cams_april_01.mcap")
     assert sources[4] == "recipes/SOURCES.md"
 
@@ -200,7 +200,7 @@ def test_dataset_card_lists_files_and_license(tmp_path):
 def test_sources_md_upload_is_separate_from_dataset_uploads(tmp_path, monkeypatch):
     from mvis.datasets.huggingface import upload_sources_markdown
     catalog = DatasetCatalog.load()
-    dataset = catalog.get("mvis_4imus_3cams")
+    dataset = catalog.get("mvis_4imus_3cams_full")
     twin = tmp_path / "virig_4imus_3cams_april_01.mcap"
     twin.mkdir()
     monkeypatch.setattr(
@@ -210,7 +210,7 @@ def test_sources_md_upload_is_separate_from_dataset_uploads(tmp_path, monkeypatc
     upload_dataset_to_huggingface(
         dataset, sequences=["april_01"], with_sources=False,
         runner=lambda cmd, check: calls.append(cmd))
-    assert [c[4] for c in calls] == ["virig-4imus-3cams/virig_4imus_3cams_april_01.mcap"]
+    assert [c[4] for c in calls] == ["virig-4imus-3cams/full/virig_4imus_3cams_april_01.mcap"]
     seen = []
 
     def runner(cmd, check):

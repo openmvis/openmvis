@@ -24,9 +24,9 @@ import mvis.datasets
 CATALOG = Path(mvis.datasets.__file__).with_name("dataset_catalog.json")
 
 
-def _sources():
+def _sources(key="mvis_4imus_4cams_full"):
     data = json.loads(CATALOG.read_text())
-    entry = next(d for d in data["datasets"] if d["key"] == "mvis_4imus_4cams")
+    entry = next(d for d in data["datasets"] if d["key"] == key)
     return {s["sequence"]: s for s in entry["sources"]}
 
 
@@ -45,3 +45,21 @@ def test_entries_point_at_the_corrected_bags_not_raw():
     urls = [s["url"] for s in _sources().values()]
     assert len(urls) == 15
     assert not [u for u in urls if "_raw" in u]
+
+
+LITE = {"mvis_4imus_3cams": 10, "mvis_4imus_4cams": 15, "vi_sensor_rigs_5imus": 7}
+
+
+def test_virig_keys_download_the_lite_bags_and_full_keys_the_originals():
+    """The plain key is the small download; `<key>_full` keeps the original file names the regression configs read."""
+    for key, count in LITE.items():
+        lite, full = _sources(key), _sources(key + "_full")
+        assert list(lite) == list(full) and len(lite) == count
+        for seq in lite:
+            l, f = lite[seq], full[seq]
+            assert l["url"].endswith("_lite.bag") and "/full/" not in l["url"]
+            assert l["local_relative_path"] == f["local_relative_path"][:-4] + "_lite.bag"
+            assert "/full/" in f["url"] and "_lite" not in f["url"]
+            assert l["size_bytes"] < 1.6e9 < f["size_bytes"]
+            assert len(l["sha256"]) == 64 and l["sha256"] != f["sha256"]
+

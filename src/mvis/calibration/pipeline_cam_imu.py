@@ -544,6 +544,94 @@ def _assign_brackets(t_frames, td_seed, t_states, max_interp_dt):
     return j, t_frames - t_states[j - 1], keep
 
 
+def _gap_fill_states(t_states, T_states, tracks, seeds, T_BinW, max_gap, state_hz,
+                     t_cover=(-np.inf, np.inf)):
+    """States inside long base gaps (cfg.fill_state_gaps). States sit at the base
+    camera's accepted frames, so while it does not see the board every other
+    camera's frames there were dropped (their bracket exceeds `max_gap`, or they
+    fall before the first / after the last base state). Fill those gaps with
+    states at another camera's accepted frames, seeded as
+    T_ItoW = T_BinW . T_CtoB(c) . T_CtoI(c)^-1 (camera c's PnP pose and its seed
+    extrinsic; the board frame is shared, the extrinsic is world-independent).
+
+    * One camera per gap: consecutive states from different cameras would carry
+      different extrinsic seed errors (a zig-zag the finite-difference velocities
+      amplify), so each gap takes the camera with the most frames in it. Rounds
+      repeat on what is still uncovered, so a gap seen by cam1 then cam2 gets both.
+    * Time: a state goes at camera c's capture expressed in the base convention,
+      t + td_c - td_0 (base states sit at base stamps, captured at + td_0).
+    * Spacing: at least 0.75/state_hz apart and from the base states (1 ms when
+      state_hz <= 0, which keeps every base frame): never two states at one time
+      (a zero-length IMU factor is a near-hard constraint).
+    * Outside the base states only within `t_cover` (the IMU coverage).
+    Returns (t_states, T_states, n_added)."""
+    t_states = np.asarray(t_states, float)
+    T_states = list(T_states)
+    if len(t_states) < 2 or len(tracks) < 2:
+        return t_states, T_states, 0
+    min_dt = 0.75 / state_hz if state_hz > 0 else 1e-3
+    td0 = float(seeds[0].td) if getattr(seeds[0], "td", None) is not None else 0.0
+    frames = []                                            # (camera, state time, T_ItoW)
+    for c in range(1, len(tracks)):
+        T_CtoI_inv = seeds[c].T_CtoI.inverse()
+        tdc = float(seeds[c].td) if getattr(seeds[c], "td", None) is not None else td0
+        frames += [(c, float(t) + tdc - td0, T_BinW.compose(T_CtoB).compose(T_CtoI_inv))
+                   for t, T_CtoB in zip(np.asarray(tracks[c][0], float), tracks[c][1])]
+    n_added = 0
+    for _round in range(len(tracks) - 1):
+        groups = {}                                        # gap index -> camera -> frames
+        for c, t, T in frames:
+            j = int(np.searchsorted(t_states, t))
+            if j < 1 or j >= len(t_states):
+                if not (t_cover[0] <= t <= t_cover[1]):
+                    continue                               # outside the IMU: no state possible
+            elif t_states[j] - t_states[j - 1] <= max_gap:
+                continue                                   # short interval: already bracketed
+            groups.setdefault(j, {}).setdefault(c, []).append((t, T))
+        added = []
+        for per_cam in groups.values():
+            best = max(per_cam, key=lambda c: (len(per_cam[c]), -c))
+            last = -np.inf
+            for t, T in sorted(per_cam[best], key=lambda x: x[0]):
+                if t - last >= min_dt and np.min(np.abs(t_states - t)) >= min_dt:
+                    added.append((t, T))
+                    last = t
+        if not added:
+            break
+        merged = sorted(list(zip(t_states.tolist(), T_states)) + added, key=lambda x: x[0])
+        t_states = np.array([m[0] for m in merged], float)
+        T_states = [m[1] for m in merged]
+        n_added += len(added)
+    return t_states, T_states, n_added
+
+
+def _lead_velocities(t_states, T_states, t_key, v, half_window=2):
+    """Velocities of the states before the first seed keyframe, from a local
+    least-squares line through the seeded positions (+-`half_window` states, inside
+    that lead block only). The seed's constant extrapolation is wrong once gap fill
+    puts states seconds ahead of the base camera (D3: 3 s, still at the start); a
+    local line instead of np.gradient keeps a few-mm seed mismatch from turning into
+    a velocity spike. A single lead state takes the block-free two-point slope to
+    the next state. Mid-gap and trailing gap states keep `_densify_velocities`'
+    IMU propagation from the keyframe before them. Other states unchanged."""
+    t_states = np.asarray(t_states, float)
+    lead = np.flatnonzero(t_states < float(np.asarray(t_key, float)[0]) - 1e-9)
+    if len(lead) == 0 or len(t_states) < 2:
+        return v
+    v = np.array(v, float, copy=True)
+    p = np.array([np.asarray(T_states[i].translation(), float) for i in range(len(t_states))])
+    if len(lead) == 1:
+        i = lead[0]
+        v[i] = (p[i + 1] - p[i]) / (t_states[i + 1] - t_states[i])
+        return v
+    for k, i in enumerate(lead):
+        w = lead[max(0, k - half_window):k + half_window + 1]
+        tt = t_states[w] - t_states[i]
+        A = np.c_[np.ones_like(tt), tt]
+        v[i] = np.linalg.lstsq(A, p[w], rcond=None)[0][1]
+    return v
+
+
 def _subdivide_states(t_states, T_states, knot_hz, max_gap):
     """Dense pose knots (cfg.knot_hz, the chord-error fix): split every state interval of
     length <= `max_gap` into n = ceil(dt * knot_hz) equal parts, seeding each
@@ -1597,11 +1685,25 @@ def _run_cam_imu_calibration_multi_once(cams, board_points, t_imu, w_m, a_m, *,
     # T_ItoW = T_BinW . T_CtoB . T_CtoI^-1  (camera-to-world via the board)
     T_init = [seed.T_BinW.compose(T_CtoB).compose(T_CtoI_inv)
               for T_CtoB in T_CtoB_states]
+    n_gap_states = 0
+    if getattr(cfg, "fill_state_gaps", True):
+        n_base = len(t_states)
+        t_states, T_init, n_gap_states = _gap_fill_states(
+            t_states, T_init, tracks, seeds, seed.T_BinW, cfg.max_interp_dt, cfg.state_hz,
+            (float(t_imu[0]) + 0.05, float(t_imu[-1]) - 0.05))
+        if n_gap_states:
+            logger.info("cam-IMU: %d states added in base-camera gaps > %.2f s from the "
+                        "other cameras' frames (%d base states)", n_gap_states,
+                        cfg.max_interp_dt, n_base)
     t_states, T_init = _subdivide_states(t_states, T_init,
                                          getattr(cfg, "knot_hz", 0.0),
                                          cfg.max_interp_dt)
     v_init = _densify_velocities(t_states, T_init, seed, t_imu, w_m, a_m,
                                  cfg, g_inW)
+    if n_gap_states:
+        # states before the first seed keyframe (gap fill ahead of the base camera) would get
+        # the keyframe's velocity held constant; seed them from the seeded positions instead
+        v_init = _lead_velocities(t_states, T_init, seed.t_key, v_init)
 
     # --- per-camera frames -> bracketing states ---
     calib_bases, image_sizes, frames_per_cam, n_dropped = [], [], [], []
@@ -1857,6 +1959,7 @@ def _run_cam_imu_calibration_multi_once(cams, board_points, t_imu, w_m, a_m, *,
         'cam_chi2_dof': float(2 * cam_cost / max(n_cam_dof, 1)),
         'shift_from_seed_xi': np.asarray(res.atVector(C0), float),
         'n_states': len(t_states),
+        'n_gap_states': int(n_gap_states),
         'n_factors': {'vision': len(cam_factors), 'imu': len(imu_factors),
                       'aux_imu': sum(len(f) for f in aux_factors)},
         'vision_pose': (vision_pose_cams[0] if len(set(vision_pose_cams)) == 1

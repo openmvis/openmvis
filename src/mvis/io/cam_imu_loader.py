@@ -166,8 +166,141 @@ def _sig(source, names, board, t0, window, min_obs) -> str:
             + f"|{board_signature(board)}")
 
 
+# --- fisheye edge views + process-pool detection (board.detection.edge_views / workers) ---
+def _euroc_rows(mav0_dir, cam_subdir):
+    """(t_ns, image path) of one EuRoC camera, in data.csv order."""
+    import csv
+    ddir = os.path.join(mav0_dir, cam_subdir, "data")
+    out = []
+    with open(os.path.join(mav0_dir, cam_subdir, "data.csv")) as f:
+        for row in csv.reader(f):
+            if row and not row[0].startswith("#"):
+                out.append((int(row[0]), os.path.join(ddir, row[1].strip())))
+    return out
+
+
+def _edge_on(board) -> bool:
+    return getattr(board, "edge_views", None) is not None
+
+
+def _prepare_edge_euroc(board, mav0_dir, cam_subdirs, init_models):
+    """Resolve the edge-view cameras (image size from the first frame) before the cache key
+    is computed."""
+    if not _edge_on(board):
+        return
+    from mvis.detection.fisheye_edge.runtime import CameraProbe
+    from mvis.io.detect_pool import read_gray
+    probes = []
+    for cs in cam_subdirs:
+        rows = _euroc_rows(mav0_dir, cs)
+        if not rows:
+            raise ValueError(f"no frames in {cs}/data.csv")
+        g0 = read_gray(rows[0][1])
+        if g0 is None:
+            raise ValueError(f"unreadable image: {rows[0][1]}")
+        probes.append(CameraProbe(cs, g0.shape[1], g0.shape[0]))
+    board.prepare_edge_views(probes, init_models)
+
+
+def _prepare_edge_ros1(board, bag_path, cam_topics, init_models):
+    """As `_prepare_edge_euroc` for a bag: the size from each topic's first image."""
+    if not _edge_on(board):
+        return
+    from mvis.detection.fisheye_edge.runtime import CameraProbe
+
+    def frames(per_topic: int, stride: int):
+        want = {tp: [] for tp in cam_topics}
+        seen = {tp: 0 for tp in cam_topics}
+        reader, deserialize = open_bag(bag_path)
+        warned: set = set()
+        with reader as r:
+            cons = [c for c in r.connections if c.topic in want]
+            for conn, _bt, raw in r.messages(connections=cons):
+                tp = conn.topic
+                seen[tp] += 1
+                if len(want[tp]) < per_topic and (seen[tp] - 1) % stride == 0:
+                    want[tp].append(ros_image_to_gray(deserialize(raw, conn.msgtype), tp, warned))
+                if all(len(v) >= per_topic for v in want.values()) or min(seen.values()) > 400:
+                    break
+        return want
+    first = frames(1, 1)
+    probes = []
+    for tp in cam_topics:
+        if not first[tp]:
+            raise ValueError(f"no images on topic {tp} in {bag_path}")
+        h, w = first[tp][0].shape[:2]
+        probes.append(CameraProbe(tp, w, h))
+    board.prepare_edge_views(probes, init_models)
+
+
+def _detect_euroc_pool(board, workers, mav0_dir, cam_subdirs, lo, hi, min_obs, thumb_dir):
+    """The serial EuRoC detection loop of `load_euroc` on a process pool (same frames)."""
+    from mvis.io import detect_pool as P
+    per_cam = {}
+    for cid, cs in enumerate(cam_subdirs):
+        rows = [(tn, p) for tn, p in _euroc_rows(mav0_dir, cs) if lo <= tn * 1e-9 <= hi]
+        per_cam[cid] = [(tn, p, i if thumb_dir else None) for i, (tn, p) in enumerate(rows)]
+    total = sum(map(len, per_cam.values()))
+    rt = P.edge_runtime(board)
+    jobs = P.chunk_jobs(per_cam, P.chunk_size(total, workers, rt.get("jobs_chunk", P.JOBS_CHUNK)))
+    logger.info(f"detecting {total} frames of {len(cam_subdirs)} cameras on {workers} worker "
+                "processes")
+    frames = {cid: [] for cid in range(len(cam_subdirs))}
+    stamps = {cid: [] for cid in range(len(cam_subdirs))}
+    for r in P.pool_map(P.run_files, jobs, board, workers, total, thumb_dir,
+                        rt.get("start_method", "spawn"), rt.get("log_every", 200)):
+        t = int(r[1]) * 1e-9
+        f = P.to_frame(r, t)
+        stamps[r[0]].append(t)
+        if len(f.observations) >= min_obs:
+            frames[r[0]].append(f)
+    P.write_thumb_index(thumb_dir, stamps)
+    return frames
+
+
+def _detect_ros1_pool(board, workers, bag_path, cam_topics, lo, hi, min_obs, thumb_dir):
+    """The serial bag detection loop of `load_ros1` on a process pool: this process reads
+    and decodes, the workers detect (8 frames per job, a bounded queue). Returns
+    (frames >= min_obs, frames with >= 1 corner, frames read) per camera."""
+    from mvis.io import detect_pool as P
+    n = len(cam_topics)
+    topic_to_cid = {tp: c for c, tp in enumerate(cam_topics)}
+    read_by_cam = {c: 0 for c in range(n)}
+    stamps = {c: [] for c in range(n)}
+
+    def stream():
+        reader, deserialize = open_bag(bag_path)
+        warned: set = set()
+        with reader as r:
+            cons = [c for c in r.connections if c.topic in set(cam_topics)]
+            for conn, _bt, raw in r.messages(connections=cons):
+                t = header_stamp_s(raw, _bt)
+                if not (lo <= t <= hi):
+                    continue
+                cid = topic_to_cid[conn.topic]
+                img = ros_image_to_gray(deserialize(raw, conn.msgtype), conn.topic, warned)
+                idx = read_by_cam[cid] if thumb_dir else None
+                read_by_cam[cid] += 1
+                yield cid, t, img, idx
+    rt = P.edge_runtime(board)
+    logger.info(f"detecting the {n} camera topics of {bag_path} on {workers} worker processes")
+    frames = {c: [] for c in range(n)}
+    raw_by_cam = {c: [] for c in range(n)}
+    for r in P.pool_map(P.run_arrays, P.batched(stream()), board, workers, None, thumb_dir,
+                        rt.get("start_method", "spawn"), rt.get("log_every", 200),
+                        window=workers + 2):
+        f = P.to_frame(r, r[1])
+        stamps[r[0]].append(r[1])
+        if f.observations:
+            raw_by_cam[r[0]].append(f)
+        if len(f.observations) >= min_obs:
+            frames[r[0]].append(f)
+    P.write_thumb_index(thumb_dir, stamps)
+    return frames, raw_by_cam, read_by_cam
+
+
 def load_ros1(bag_path, cam_topics, imu_topics, board, t0=0.0, window=1e9,
-              min_obs=1, cache_dir=None, abs_window=None):
+              min_obs=1, cache_dir=None, abs_window=None, init_models=None):
     """Load a ROS bag (ROS1 ``.bag``, or ROS2 folder / ``.db3`` / ``.mcap``, see
     `io.rosbag_reader`) on the HEADER clock (consistent cam+imu windowing).
 
@@ -178,8 +311,13 @@ def load_ros1(bag_path, cam_topics, imu_topics, board, t0=0.0, window=1e9,
     always re-read (cheap, no image decode).
     abs_window: optional (lo, hi) absolute header-second override; when set,
     bypasses t0/window computation and uses the provided window directly.
+    init_models: per camera {type, params} (the initial intrinsics), for fisheye edge
+    views with ``model: {source: init}``.
+    Detection runs on a process pool when ``board.detection.workers`` (or edge views)
+    asks for one (`io.detect_pool`); the frames are the same as serial detection.
     """
     cam_topics = list(cam_topics); imu_topics = list(imu_topics)
+    _prepare_edge_ros1(board, bag_path, cam_topics, init_models)
 
     # pass 1: earliest camera HEADER stamp -> window origin (header clock)
     with open_bag(bag_path)[0] as r:
@@ -214,6 +352,18 @@ def load_ros1(bag_path, cam_topics, imu_topics, board, t0=0.0, window=1e9,
         fresh_detect = cache is not None and frames_by_cam is not None
         if frames_by_cam is not None:
             logger.warning("thumbnails not available: detections from shared store")
+    workers = 0
+    if frames_by_cam is None:
+        from mvis.io.detect_pool import resolve_workers
+        workers = resolve_workers(board)
+    if frames_by_cam is None and workers > 0:
+        fresh_detect = cache is not None
+        frames_by_cam, raw_by_cam, read_by_cam = _detect_ros1_pool(
+            board, workers, bag_path, cam_topics, lo, hi, min_obs, _thumb_dir(cache))
+        if store is not None:
+            for cid, tp in enumerate(cam_topics):
+                store.put(bag_path, tp, board, raw_by_cam[cid],
+                          frames_read=read_by_cam[cid], lo=lo, hi=hi)
     if frames_by_cam is None:
         fresh_detect = cache is not None
         thumb = _ThumbWriter(cache, board)
@@ -263,13 +413,15 @@ def load_ros1(bag_path, cam_topics, imu_topics, board, t0=0.0, window=1e9,
 
 
 def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
-               min_obs=1, cache_dir=None, abs_window=None):
+               min_obs=1, cache_dir=None, abs_window=None, init_models=None):
     """Load an EuRoC `mav0` sequence (cam dirs + imuN/data.csv). Same returns.
 
     abs_window: optional (lo, hi) absolute header-second override; when set,
     bypasses t0/window computation and uses the provided window directly.
+    init_models, process pool: as `load_ros1`.
     """
     import csv
+    _prepare_edge_euroc(board, mav0_dir, cam_subdirs, init_models)
 
     # window origin from first cam stamp
     first = None
@@ -295,6 +447,13 @@ def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
     fresh_detect = False
     if cache is not None and cache.is_valid(sig, {}):
         frames_by_cam, _hist, _sz = cache.load(sig, {})
+    if frames_by_cam is None:
+        from mvis.io.detect_pool import resolve_workers
+        workers = resolve_workers(board)
+        if workers > 0:
+            fresh_detect = cache is not None
+            frames_by_cam = _detect_euroc_pool(board, workers, mav0_dir, cam_subdirs,
+                                               lo, hi, min_obs, _thumb_dir(cache))
     if frames_by_cam is None:
         fresh_detect = cache is not None
         thumb = _ThumbWriter(cache, board)

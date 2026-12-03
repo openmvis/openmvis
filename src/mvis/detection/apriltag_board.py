@@ -110,6 +110,10 @@ class AprilTagBoard(Board):
         start_id: int = 0,
         min_tag_px: float = MIN_TAG_PIXEL_SIZE,
         min_detection_rate: float = MIN_DETECTION_RATE,
+        large_image_threshold: float | None = None,
+        fast_paths: bool = True,
+        edge_views: dict | None = None,
+        workers: int | str | None = None,
     ):
         """
         Args:
@@ -126,6 +130,16 @@ class AprilTagBoard(Board):
                         smaller, the image is upscaled and detection retried.
             min_detection_rate: Minimum fraction of expected tags that should be
                                 detected. If below this, warn and retry with upscaling.
+            large_image_threshold: aprilgrid's ``Detector.large_image_threshold`` (images
+                        larger than this are searched for quads at this size). None keeps
+                        aprilgrid's default (1000) and today's cache keys.
+            fast_paths: Use the bit-identical aprilgrid fast paths
+                        (``detection.aprilgrid_fast``). Not part of the cache key.
+            edge_views: The ``board.detection.edge_views`` block (fisheye edge views, see
+                        ``detection.fisheye_edge``); None or ``enabled: false`` = off.
+            workers: Detection worker processes for the loaders (``io.detect_pool``):
+                        None = serial (edge views off) or ``auto`` (edge views on), ``auto``
+                        = physical cores, 0 = serial. Not part of the cache key.
         """
         self._rows = rows
         self._cols = cols
@@ -159,25 +173,79 @@ class AprilTagBoard(Board):
                     point_id = tag_idx * 4 + corner_idx
                     self._points_3d[point_id] = center + corner_offsets[corner_idx]
 
+        # Scalars in vars(self) form the detection-cache key (io.capture_key); None
+        # values are left out, so the defaults below keep today's keys.
+        self._large_image_threshold = (None if large_image_threshold is None
+                                       else float(large_image_threshold))
+        # knobs that never change detections live in a dict, so they stay out of the key
+        self._runtime = {"fast_paths": bool(fast_paths), "workers": workers, "edge_warned": False}
         self._detector = None
+        self._detectors: dict = {}                   # large-image threshold -> detector
+        self._edge = None
+        self._edge_sig = None
+        if edge_views and edge_views.get("enabled"):
+            from mvis.detection.fisheye_edge.runtime import EdgeViews
+            self._edge = EdgeViews(edge_views)
+            # until a loader resolves the cameras (prepare_edge_views), the key carries
+            # the unresolved config, so it can never match plain detection
+            self._edge_sig = self._edge.provisional_sig()
 
-    def _get_detector(self):
+    def __getstate__(self):
+        # copies and pickles (process pool) rebuild the aprilgrid detectors
+        state = dict(vars(self))
+        state["_detector"] = None
+        state["_detectors"] = {}
+        return state
+
+    @property
+    def edge_views(self):
+        """The board's ``fisheye_edge.runtime.EdgeViews`` (None when edge views are off)."""
+        return self._edge
+
+    @property
+    def detect_workers(self):
+        """``board.detection.workers`` as given (see ``io.detect_pool.resolve_workers``)."""
+        return self.__dict__.get("_runtime", {}).get("workers")
+
+    def prepare_edge_views(self, cameras, init_models=None) -> None:
+        """Resolve the edge-view cameras (``fisheye_edge.runtime.CameraProbe`` per camera,
+        in camera order) before a cache key is computed: the key then carries the resolved
+        per-camera config, or nothing when every camera ends up off."""
+        if self._edge is None:
+            return
+        self._edge_sig = self._edge.prepare(cameras, init_models)
+
+    def _get_detector(self, large_image_threshold: float | None = None):
         """Lazily construct the aprilgrid detector (import deferred so the optional
-        dependency is only required when detection is actually used)."""
-        if self._detector is None:
-            try:
-                import aprilgrid
-            except ImportError:
-                raise ImportError(
-                    "AprilTag detection requires 'aprilgrid'. "
-                    "Install with: pip install aprilgrid\n"
-                    "Note: 'aprilgrid' supports Kalibr's 2-bit border format (t36h11) "
-                    "which is NOT compatible with standard pupil-apriltags."
-                )
-            self._detector = aprilgrid.Detector(self._tag_family)
-        return self._detector
+        dependency is only required when detection is actually used), one per
+        large-image threshold (None = the board's own, else aprilgrid's default)."""
+        lit = large_image_threshold
+        if lit is None:
+            lit = self._large_image_threshold
+        if lit is None and self._detector is not None:
+            return self._detector
+        cache = self.__dict__.setdefault("_detectors", {})
+        if lit is not None and lit in cache:
+            return cache[lit]
+        try:
+            import aprilgrid  # noqa: F401
+        except ImportError:
+            raise ImportError(
+                "AprilTag detection requires 'aprilgrid'. "
+                "Install with: pip install aprilgrid\n"
+                "Note: 'aprilgrid' supports Kalibr's 2-bit border format (t36h11) "
+                "which is NOT compatible with standard pupil-apriltags."
+            )
+        from mvis.detection.aprilgrid_fast import make_detector
+        det = make_detector(self._tag_family, lit, fast=self.__dict__.get("_runtime", {}).get("fast_paths", True))
+        if lit is None:
+            self._detector = det
+        else:
+            cache[lit] = det
+        return det
 
-    def _detect_at_scale(self, gray: np.ndarray, scale: float = 1.0):
+    def _detect_at_scale(self, gray: np.ndarray, scale: float = 1.0,
+                         large_image_threshold: float | None = None):
         """Run detection at a given scale factor.
 
         Returns:
@@ -192,7 +260,7 @@ class AprilTagBoard(Board):
         else:
             gray_scaled = gray
 
-        detector = self._get_detector()
+        detector = self._get_detector(large_image_threshold)
         try:
             return detector.detect(gray_scaled), scale
         except cv2.error:
@@ -246,7 +314,8 @@ class AprilTagBoard(Board):
     def detect(self, image: np.ndarray,
                 max_scale: float | None = None,
                 min_scale: float = 0.5,
-                refine_subpixel: bool = False) -> list[Observation]:
+                refine_subpixel: bool = False,
+                large_image_threshold: float | None = None) -> list[Observation]:
         """Per-frame adaptive multi-scale AprilTag detection.
 
         Strategy:
@@ -273,7 +342,12 @@ class AprilTagBoard(Board):
 
         Detection history is stored in ``self._last_detection_history``
         as a list of ``(scale, n_detected, median_tag_px)`` tuples.
+
+        ``large_image_threshold`` overrides the board's own for every pass of this call
+        (the edge-view native and view passes use it).
         """
+        lit = large_image_threshold
+        lit_kw = {} if lit is None else {"large_image_threshold": lit}
         import cv2
 
         if len(image.shape) == 3:
@@ -327,7 +401,7 @@ class AprilTagBoard(Board):
                     chosen_scale[tag_id] = scale
 
         # Run scale 1.0 first.
-        dets_1, _ = self._detect_at_scale(gray, 1.0)
+        dets_1, _ = self._detect_at_scale(gray, 1.0, **lit_kw)
         _ingest(dets_1, 1.0)
         small_frame = not chosen or float(np.median(
             [np.sqrt(v[1]) for v in chosen.values()])
@@ -342,7 +416,7 @@ class AprilTagBoard(Board):
 
         scales_tried = [1.0]
         for s in extra_scales:
-            dets_s, _ = self._detect_at_scale(gray, s)
+            dets_s, _ = self._detect_at_scale(gray, s, **lit_kw)
             _ingest(dets_s, s)
             history.append(self._history_entry(s, dets_s, scale_for_orig=s))
             scales_tried.append(s)
@@ -358,7 +432,7 @@ class AprilTagBoard(Board):
         rate = len(chosen) / max(self._num_tags, 1)
         if 0 < rate < self._MODERATE_DETECTION_RATE:
             crop_result = self._regional_crop_detect(
-                gray, chosen, max_scale, history)
+                gray, chosen, max_scale, history, **lit_kw)
             if crop_result is not None:
                 crop_dets, crop_scale, crop_offset = crop_result
                 _ingest(crop_dets, crop_scale, offset=crop_offset)
@@ -400,6 +474,46 @@ class AprilTagBoard(Board):
                     point_id=point_id, pixel=px, row=int(px[1]),
                 ))
         return observations
+
+    # ------------------------------------------------------------------
+    # Per-camera detection (fisheye edge views)
+    # ------------------------------------------------------------------
+
+    def detect_camera(self, image: np.ndarray, cam_id: int = 0) -> list[Observation]:
+        """Detect one frame of camera ``cam_id`` (``io.frame_detector.detect_frame`` calls
+        this): the edge-view pipeline for an edge-enabled camera, else ``detect``."""
+        edge = self._edge
+        self._last_edge_stats = None
+        if edge is None:
+            return self.detect(image)
+        if not edge.prepared:
+            if not self._runtime["edge_warned"]:
+                self._runtime["edge_warned"] = True
+                logger.warning("edge_views enabled, but this detection path did not resolve "
+                               "the cameras: plain detection")
+            return self.detect(image)
+        if edge.camera(cam_id) is None:
+            return self.detect(image)
+        import cv2
+        gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        tags, stats = edge.detect(cam_id, gray, self._edge_detect_fn)
+        self._last_edge_stats = stats
+        observations: list[Observation] = []
+        for tag_id in sorted(tags):
+            corners = np.asarray(tags[tag_id], dtype=np.float64).reshape(4, 2)
+            for corner_idx in range(4):
+                px = corners[corner_idx]
+                observations.append(Observation(
+                    point_id=tag_id * 4 + corner_idx, pixel=px, row=int(px[1])))
+        return observations
+
+    def _edge_detect_fn(self, img: np.ndarray, lit: float, max_scale: float | None) -> dict:
+        """The edge detector's board detector: {tag: (4,2) corners} of ``detect`` at the
+        large-image threshold ``lit`` (tags with all four corners)."""
+        by_tag: dict = {}
+        for o in self.detect(img, max_scale=max_scale, large_image_threshold=lit):
+            by_tag.setdefault(o.point_id // 4, {})[o.point_id % 4] = o.pixel
+        return {t: np.array([c[i] for i in range(4)]) for t, c in by_tag.items() if len(c) == 4}
 
     # ------------------------------------------------------------------
     # Adaptive scale-selection helpers
@@ -533,6 +647,7 @@ class AprilTagBoard(Board):
         self, gray: np.ndarray, chosen: dict,
         max_scale: float,
         history: list,
+        large_image_threshold: float | None = None,
     ):
         """Crop around detected tags and upscale just the crop to find
         more tags in the board neighbourhood.
@@ -586,7 +701,7 @@ class AprilTagBoard(Board):
         crop_up = cv2.resize(crop, None, fx=crop_scale, fy=crop_scale,
                               interpolation=cv2.INTER_CUBIC)
         try:
-            dets = self._get_detector().detect(crop_up)
+            dets = self._get_detector(large_image_threshold).detect(crop_up)
         except cv2.error:
             return None
 

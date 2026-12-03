@@ -58,3 +58,6 @@ tests/simulation/test_sim_run.py::test_run_sim_recovery_smoke
 tests/simulation/test_video.py::test_calib_scene_from_result_renders
 tests/simulation/test_sim_twin.py::test_true_board_heights_replace_the_initial_ones_and_are_not_added
 tests/simulation/test_sim_twin.py::test_knot_spacing_is_saved_and_makes_the_truth_smoother
+tests/detection/fisheye_edge/test_synthetic.py::test_edge_beats_native_on_rim_board_4000x3000
+tests/detection/fisheye_edge/test_geometry.py::test_l2pro_views_match_reference
+tests/detection/fisheye_edge/test_l2_data.py::test_l2pro_pool_equals_serial

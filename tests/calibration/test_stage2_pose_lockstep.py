@@ -97,7 +97,7 @@ def test_diverged_gate_uses_full_track_length(monkeypatch, caplog):
     flagged = {5, 6, 7}
     calls = []
 
-    def fake_detect(poses, min_z=0.05, max_z=20.0):
+    def fake_detect(poses, *args, **kwargs):
         calls.append(len(poses))
         return set(flagged) if len(calls) == 1 else set()
 

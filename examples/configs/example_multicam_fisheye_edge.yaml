@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# MVIS — cam-IMU for a multi-camera fisheye rig with fisheye edge views
+#
+# A six-camera EuRoC rig ("x6") of ~190-200 deg fisheyes. Edge views add AprilGrid
+# detections at the lens rim (75-100+ deg off-axis), where the native detector misses or
+# mislocates tags; see doc/fisheye_edge_views.md. Detection runs on a process pool
+# (one worker per physical core) and fills the normal detection cache.
+#
+#   mvis check -c examples/configs/example_multicam_fisheye_edge.yaml
+#   mvis run   -c examples/configs/example_multicam_fisheye_edge.yaml
+#
+# The run log prints every camera's resolved layout ("edge_views cam N ...": model,
+# theta_max, LITs, rings) before detection starts, then pool progress with an ETA.
+# Relative paths are relative to the working directory.
+mode: cam-imu
+gravity: 9.8013   # m/s², Newark, Delaware (set your site's value; doc/local_gravity.md)
+input:
+  format: euroc                    # or ros1 / ros2: a bag; cam_topics are then image topics
+  path: /data/x6/mav0
+  cam_topics: ["/cam0", "/cam1", "/cam2", "/cam3", "/cam4", "/cam5"]
+  imu_topics: ["/imu0"]
+  window_mode: manual
+  t0: 0.0
+  window: 0.0
+  cache_dir: results/x6/detcache_edge
+board:
+  board_type: apriltag
+  rows: 6
+  cols: 6
+  tag_size: 0.065
+  tag_spacing: 0.3
+  tag_family: t36h11
+  detection:
+    workers: auto                  # physical cores (hyperthreads do not help), RAM-capped
+    edge_views:
+      enabled: true
+      defaults:
+        model: {source: init}      # each camera's own initial model from camera_input.path
+        # everything else auto: native LITs from the image size, rings from the lens FOV,
+        # view focal = local fisheye resolution, gate = max(0.5 x view, 600 px)
+      runtime:
+        map_cache_dir: ~/.cache/mvis/fisheye_edge
+      cameras:                     # per camera, by index, "/camN" or "camN"; overrides defaults
+        # 5: {enabled: false}      # e.g. a narrow camera: plain detection
+        # "/cam2": {views: {rings_deg: [60, 80]}}
+        # "/cam3": {views: {theta_max_deg: 95}}   # cap the outer limit (half the lens FOV)
+camera_input:
+  path: results/x6/cam_init.yaml   # MVIS _calib.yaml or Kalibr camchain; also the edge models
+  free_intrinsics: true
+  estimate_readout: true
+solve:
+  max_interp_dt: 0.75              # keep frames across short detection gaps
+  rms_gate_px: 2.0
+output:
+  path: results/x6/cam_imu_edge/cam_imu.json

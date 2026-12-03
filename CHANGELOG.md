@@ -5,6 +5,57 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-12-03
+
+Changes since 0.4.3: the VI-Rig datasets download as small "lite" recordings by default, a tool to make such copies,
+fisheye edge views, gap-fill states for multi-camera camera + IMU solves, and a fix to the motion window. Results
+of a multi-camera camera + IMU solve can differ from 0.4.3 where gap-fill states are added (see Changed); set
+`solve.fill_state_gaps: false` for the 0.4.3 behaviour.
+
+### Changed
+
+- The VI-Rig catalog keys `mvis_4imus_3cams`, `mvis_4imus_4cams` and `vi_sensor_rigs_5imus` now download the lite
+  recordings (0.9 to 1.5 GB each instead of 3 to 8 GB: images as JPEG 95, every IMU message unchanged; the two 4-IMU
+  sets keep the most-exciting 100 s of images, so solve them with `input.segment_length: 100`). They are saved next
+  to the full recordings as `<name>_lite.bag`. The full recordings moved to the new keys `mvis_4imus_3cams_full`,
+  `mvis_4imus_4cams_full` and `vi_sensor_rigs_5imus_full` (on the Hub under `<dataset>/full/`); the regression
+  configs still read them. New quick-start config `examples/quickstart/cam_imu_virig_april_01_lite.yaml`.
+- Camera + IMU gap-fill states (`solve.fill_state_gaps`, on by default, no effect with one camera): states are added
+  at the other cameras' frames inside gaps of the base camera longer than `max_interp_dt` and before / after its
+  frames, where those frames were dropped before.
+- Camera-only: the extrinsic initialisation pairs same-instant frames before hand-eye, and the diverged-pose checks
+  judge each pose on its observed corners.
+- Camera + IMU runs with `window_mode: motion` warn when a camera's board detections span less than 90 % of the
+  chosen window. The window comes from the IMU data alone, so on a recording that holds images for only part of it
+  (a lite bag solved with another `segment_length`) the solve used fewer frames than asked, without a message.
+
+### Added
+
+- Fisheye edge views (`board.detection.edge_views`, off by default; `doc/fisheye_edge_views.md`): AprilGrid
+  detection at the rim of fisheye cameras (75-100+ deg off-axis) through virtual pinhole views, for every fisheye
+  model MVIS supports, with the `l2pro` preset, per-camera overrides and `mvis check` checks. The views reach the
+  lens model's valid range within the frame (optional cap `views.theta_max_deg`); there is no lens image circle.
+- Process-pool detection for the cam-IMU loaders and camera-only runs (`board.detection.workers`: `auto` =
+  physical cores); used by default only with edge views on. Same detections as the serial path.
+- `board.detection.large_image_threshold` (aprilgrid's LIT) and `board.detection.fast_paths`: bit-identical
+  aprilgrid fast paths (OpenCV threshold, numpy contour filter, packed-code decode), on by default.
+  With the defaults, detections and detection-cache file names are unchanged.
+- `mvis datasets shrink --in SRC.bag --out DST.bag` writes a smaller copy of a ROS1 bag for calibration. Only the
+  `sensor_msgs/Image` topics change: `--window auto` (or `T0,T1`) keeps the images of the motion window, `--rate` and
+  `--topic-rate TOPIC=HZ` thin frames with the cam-IMU solver's own rule (a synchronised stereo pair with the same cap keeps the same
+  exposures), and
+  `--codec png|jpeg` writes `sensor_msgs/CompressedImage` on the same topic (`raw`, the default, keeps the image
+  bytes). Every other message is copied byte for byte with its record time. The source is never changed, the output
+  never overwritten, and `DST.bag.shrink.json` records the source, the window and the frames kept. Also importable
+  as `mvis.datasets.converters.rosbag_shrink.shrink_rosbag`.
+
+### Fixed
+
+- The motion window (`window_mode: motion`) no longer starts before the recording when the first IMU messages carry
+  stale header stamps (VI-Rig `/t265/imu`: 160–270 s early). On two VI-Rig 4-camera recordings a 100 s window began
+  31 s and 53 s before the first image. A window that was already inside the data is unchanged: all published
+  80 s rows of the VI-Rig sets keep their window.
+
 ## [0.4.3] — 2026-12-01
 
 Changes since 0.4.2: the dataset downloader works again, and needs no Hugging Face account. No change to any solver;

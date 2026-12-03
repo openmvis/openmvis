@@ -371,6 +371,28 @@ def _resolve_window(ci, _board):
     return ci.t0, win, None
 
 
+def _warn_window_coverage(loaded, cam_topics, abs_window, min_fraction=0.9):
+    """Warn when a camera's board detections span less than `min_fraction` of the motion window.
+
+    The window is chosen from the IMU data alone, so it can reach past the images: a lite bag that
+    holds images for another window length, or a camera that started late. The solve then runs on
+    fewer frames than the config asks for; nothing else reports that."""
+    if abs_window is None:
+        return
+    lo, hi = float(abs_window[0]), float(abs_window[1])
+    for topic, cam in zip(cam_topics, loaded):
+        t = np.asarray(cam["t_cam"], float)
+        if not len(t):
+            continue                        # no detections at all is reported by the solve
+        span = float(t.max() - t.min())
+        if span < min_fraction * (hi - lo):
+            logger.warning(
+                "%s: board detections cover %.1f s of the %.1f s motion window [%.1f, %.1f]. "
+                "If the recording holds images for only part of it (a lite bag made for another "
+                "window length), set input.segment_length to the length the images cover.",
+                topic, span, hi - lo, lo, hi)
+
+
 def _apply_imu_gyro_only(imu_topics, aux_imus, imu_overrides):
     """Set ``gyro_only`` on aux IMUs from the per-IMU config overrides (``input.imus``,
     matched by ``imu_topics`` order; index 0 = base). Raises if the base IMU is flagged
@@ -467,16 +489,22 @@ def calibrate_cam_imu(config) -> dict:
     cam_topics = ci.cam_topics or [s["rostopic"] for s in specs]
     imu_topics = ci.imu_topics
     t0, win, abs_window = _resolve_window(ci, board)
+    # the initial intrinsics also seed fisheye edge views (model: {source: init})
+    init_models = [{"type": s["distortion_model"],
+                    "params": list(s["intrinsics"]) + list(s["distortion_coeffs"])} for s in specs]
     if ci.format == "euroc":          # map topics -> mav0 subdirs (cam0/imu0)
         cam_subdirs = [t.strip("/").split("/")[0] for t in cam_topics]
         imu_subdirs = [t.strip("/").split("/")[0] for t in imu_topics]
         loaded, imus = load_euroc(ci.path, cam_subdirs, imu_subdirs, board,
                                   t0=t0, window=win, abs_window=abs_window,
-                                  min_obs=ci.min_obs, cache_dir=ci.cache_dir)
+                                  min_obs=ci.min_obs, cache_dir=ci.cache_dir,
+                                  init_models=init_models)
     else:
         loaded, imus = load_ros1(ci.path, cam_topics, imu_topics, board,
                                  t0=t0, window=win, abs_window=abs_window,
-                                 min_obs=ci.min_obs, cache_dir=ci.cache_dir)
+                                 min_obs=ci.min_obs, cache_dir=ci.cache_dir,
+                                 init_models=init_models)
+    _warn_window_coverage(loaded, cam_topics, abs_window)
     t_imu, w_m, a_m = imus[0]["t"], imus[0]["w"], imus[0]["a"]
     # additional IMUs (imu_topics[1:]) are calibrated as auxiliaries — their
     # T_IstoI / inter-IMU td / intrinsics are solved jointly with the base.
