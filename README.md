@@ -136,7 +136,7 @@ The VI-Rig keys download the lite recordings (images as JPEG 95, every IMU
 message; the two 4-IMU sets keep the most-exciting 100 s of images, so solve
 them with `input.segment_length: 100`). The full recordings with raw images are under
 `mvis_4imus_3cams_full`, `mvis_4imus_4cams_full` and `vi_sensor_rigs_5imus_full`;
-the regression configs in `examples/regression/` use those.
+the other example configs and our benchmark runs use those.
 
 The run writes the calibration YAML, a JSON result and an HTML report next to
 the config's `output_file`.

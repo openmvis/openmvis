@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Quick start: camera + IMU calibration of the VI-Rig (4 IMUs + 3 global-shutter cameras) on the lite
+# recording april_01 (1.24 GB; the full recording is 6.9 GB).
+#   mvis datasets download --select mvis_4imus_3cams/april_01
+#   mvis run -c examples/quickstart/cam_imu_virig_april_01_lite.yaml
+# The lite bag keeps the most-exciting 100 s of images as JPEG 95 and every IMU message. Solve it with
+# segment_length 100: an 80 s window can fall partly outside the images. Otherwise the same settings as our
+# benchmark row for this recording (full recording, 80 s). The camera prior beside this file is the per-camera
+# median of ten camera-only solves on this rig.
+mode: cam-imu
+gravity: 9.81    # under 0.1 % from the site's normal gravity: kept; site names it in the report
+site: {latitude_deg: 39.68, longitude_deg: -75.75, altitude_m: 40, name: "Newark, DE (Univ. of Delaware)"}
+input:
+  format: ros1
+  path: ${MVIS_DATASETS}/mvis_4imus_3cams/virig_4imus_3cams_april_01_lite.bag
+  cam_topics:
+    - /blackfly/image_raw          # Blackfly (global)
+    - /t265/fisheye1/image_raw     # T265-1   (global)
+    - /t265/fisheye2/image_raw     # T265-2   (global)
+  imu_topics:
+    - /imu/data            # base IMU
+    - /gx3_25/data         # aux 1
+    - /gx3_35/imu/data     # aux 2
+    - /t265/imu            # aux 3
+  window_mode: motion       # the most-exciting 100 s: the window the lite bag holds images for
+  segment_length: 100.0
+  cache_dir: /tmp/mvis_detcache
+
+board:
+  board_type: apriltag
+  rows: 6
+  cols: 6
+  tag_size: 0.088
+  tag_spacing: 0.3
+  tag_family: t36h11
+  heights_file: null   # D2: flat board start (no measured shape for this board)
+
+camera_input:
+  path: examples/quickstart/mvis_4imus_3cams_calib.yaml
+
+  cameras:
+    - {}
+    - factor_hz: 4.0
+    - factor_hz: 4.0
+solve:
+  max_iterations: 40        # state_hz inherits modern default 30 (was stale 8)
+  corner_subsample: two_anti  # D2: two corners per tag for speed on the VI-Rig rows (2026-11-02)
+  # Pinned at the solver defaults (2026-11-07), so a default change cannot move this row:
+  # t_ga estimated with its 10 ms prior, the IMU-propagated vision factor, free camera
+  # intrinsics (estimate.camera.intrinsics below).
+  estimate_t_ga: true
+  sigma_t_ga: 0.010
+  vision_pose: imu
+estimate:
+  board_points: true   # VI-Rig: board shape estimated in every solve (user decision 2026-11-01)
+  camera:
+    intrinsics: true       # refine camera intrinsics jointly with the IMU (was pinned to the prior until 2026-10-18)
+    tr: false              # all cameras are global shutter
+    td: true
+    extrinsics: true
+  imu:
+    intrinsics: dw_da
+    model: calyx
+    extrinsics: true
+    td: true
+
+output:
+  path: results/quickstart/virig_april_01_lite/cam_imu.json

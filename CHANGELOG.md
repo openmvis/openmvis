@@ -5,6 +5,12 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- **Quick start config runs from the public repository:** `examples/quickstart/cam_imu_virig_april_01_lite.yaml`
+  was missing from the public tree in 0.4.4, and it read its camera prior from a folder that is not published.
+  The prior now sits beside it (`examples/quickstart/mvis_4imus_3cams_calib.yaml`, same values).
+
 ## [0.4.4] — 2026-12-03
 
 Changes since 0.4.3: the VI-Rig datasets download as small "lite" recordings by default, a tool to make such copies,
