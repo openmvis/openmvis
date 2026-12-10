@@ -39,6 +39,24 @@ def test_actions_and_flags_parse():
     assert args.action == "convert" and args.mcap and args.selection == "smoke"
 
 
+def test_convert_mcap_in_writes_one_file(tmp_path, monkeypatch, capsys):
+    from mvis.datasets.converters import rosbag_to_mcap
+    calls = []
+
+    def fake(src, out):
+        calls.append((src, out))
+        p = tmp_path / "x_lite.mcap"
+        p.write_bytes(b"0" * 10)
+        return p
+    monkeypatch.setattr(rosbag_to_mcap, "write_mcap_file", fake)
+    args = _parse(["datasets", "convert", "--mcap", "--in", "x_lite.bag"])
+    assert args.func(args) == 0 and calls == [("x_lite.bag", None)]
+    assert "verified against x_lite.bag" in capsys.readouterr().out
+    args = _parse(["datasets", "convert", "--in", "x_lite.bag"])
+    with pytest.raises(SystemExit, match="only --mcap"):
+        args.func(args)
+
+
 def test_unknown_action_rejected(capsys):
     with pytest.raises(SystemExit):
         _parse(["datasets", "explode"])

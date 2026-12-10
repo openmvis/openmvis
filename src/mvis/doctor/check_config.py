@@ -294,11 +294,18 @@ def _check_detection(cfg, mode) -> list:
                 init_models = None
     else:
         cams = cfg.input.cameras or []
-        topics = [c.topic or c.name or os.path.basename(str(c.source_path).rstrip("/"))
-                  for c in cams]
+        from mvis.detection.fisheye_edge.runtime import camera_name
+        topics = [camera_name(c) for c in cams]
         init_models = [({"type": c.distortion_model, "params": list(c.initial_intrinsics)
                          + list(c.initial_distortion or [])} if c.initial_intrinsics else None)
                        for c in cams]
+        from mvis.detection.fisheye_edge import two_pass
+        ev = cfg.board.detection.edge_views
+        try:
+            if isinstance(ev, dict) and two_pass.mode(ev) != "off":
+                init_models = None      # two-pass: the edge pass uses the plain pass's solve
+        except (ValueError, OSError):
+            pass                        # a bad preset: check_detection reports it
     out = [Finding(fid, "board", status, msg)
            for status, fid, msg in check_detection(cfg.board.detection, cfg.board.board_type,
                                                    topics=topics or None,

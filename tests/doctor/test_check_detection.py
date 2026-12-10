@@ -123,3 +123,38 @@ def test_preset_file_unknown_keys(tmp_path):
     p.write_text("defaults:\n  views:\n    theta_max: 95\n")
     f = check_detection(DetectionConfig(edge_views={"enabled": True, "preset": str(p)}))
     assert any("theta_max" in m for m in _ids(f, "fail"))
+
+
+def test_board_fit_and_two_pass_are_tri_state():
+    def fails(ev):
+        return _ids(check_detection(DetectionConfig(edge_views={"enabled": True, **ev})), "fail")
+    for bad in ("yes", 1, "on"):
+        assert any("board_fit" in m for m in fails({"defaults": {"choose": {"board_fit": bad}}}))
+        assert any("board_fit" in m for m in fails({"cameras": {0: {"choose": {"board_fit": bad}}}}))
+    for bad in (2, "on", 1):
+        assert any("two_pass" in m for m in fails({"two_pass": bad}))
+    for ok in ("auto", True, False):
+        assert fails({"two_pass": ok, "defaults": {"choose": {"board_fit": ok}}}) == []
+
+
+def _cam_only_cfg(tmp_path, edge_views):
+    (tmp_path / "imgs").mkdir(exist_ok=True)
+    cfg = {"mode": "cam",
+           "input": {"cameras": [{"camera_id": 0, "source_type": "images",
+                                  "source_path": str(tmp_path / "imgs"),
+                                  "distortion_model": "kb4"}]},
+           "board": {"board_type": "apriltag", "rows": 6, "cols": 6, "tag_size": 0.05,
+                     "tag_spacing": 0.3, "tag_family": "t36h11",
+                     "detection": {"edge_views": edge_views}},
+           "output": {"path": str(tmp_path / "out" / "calib.yaml")}}
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    return {f.id: f for f in check_config(str(p))}
+
+
+def test_camera_only_two_pass_needs_no_initial_model(tmp_path):
+    found = _cam_only_cfg(tmp_path, {"enabled": True})
+    assert "board.detection.edge_views.model" not in found
+    assert found["board.detection.edge_views"].status == "pass"
+    found = _cam_only_cfg(tmp_path, {"enabled": True, "two_pass": False})
+    assert found["board.detection.edge_views.model"].status == "fail"

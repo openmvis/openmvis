@@ -251,11 +251,15 @@ class DetectionPipeline:
         thumb_dir: str | Path | None = None,
         cache_path: str | None = None,
         stream_store=None,
+        edge_models=None,
     ):
         """``stream_store``: optional ``io.stream_store.StreamDetectionStore``
         shared with other runs (cam-IMU included); looked up before detecting,
-        filled after a fresh detection."""
+        filled after a fresh detection. ``edge_models``: the camera-only edge pass
+        (``fisheye_edge.two_pass``), {camera id: solved {type, params}, or None for a
+        camera with an explicit edge-view model}; only these cameras get edge views."""
         self._board = board
+        self._edge_models = edge_models
         self._stream_store = stream_store
         self._raw: dict[int, list[FrameObservations]] | None = None
         self._last_db = None            # sweep-path carrier stash (2c-2)
@@ -382,10 +386,13 @@ class DetectionPipeline:
         board = self._board
         if getattr(board, "edge_views", None) is None:
             return
-        from mvis.detection.fisheye_edge.runtime import CameraProbe, init_model
+        from mvis.detection.fisheye_edge.runtime import CameraProbe, camera_name, init_model
         from mvis.detection.fisheye_edge.projection import N_DIST
         from mvis.io.data_source import make_sources
         cams = {c.camera_id: c for c in loader._config.cameras}
+        em = self._edge_models
+        if em is not None:
+            cams = {cid: c for cid, c in cams.items() if cid in em}
         imgs: dict = {}
         for src, cam_ids in make_sources(list(cams.values())):
             got = {c: [] for c in cam_ids}
@@ -401,14 +408,16 @@ class DetectionPipeline:
         for cid, c in cams.items():
             if not imgs.get(cid):
                 continue
-            name = c.topic or c.name or os.path.basename(str(c.source_path).rstrip("/"))
             h, w = imgs[cid][0].shape[:2]
-            probes[cid] = CameraProbe(name, w, h)
+            probes[cid] = CameraProbe(camera_name(c), w, h)
             dist = c.initial_distortion
             if dist is None and c.distortion_model in ("kb4", "equidistant", "radtan"):
                 dist = [0.0] * N_DIST[c.distortion_model]
             models[cid] = init_model(c.distortion_model, c.initial_intrinsics, dist)
-        board.prepare_edge_views(probes, models)
+        if em is None:
+            board.prepare_edge_views(probes, models)
+        else:                           # the solved models; None: the explicit model decides
+            board.prepare_edge_views(probes, em, {cid for cid, m in em.items() if m is not None})
 
     def _stream_detect_pool(self, loader, workers: int):
         """Detect the stream on a process pool (`io.detect_pool`): this process reads and

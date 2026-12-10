@@ -98,15 +98,27 @@ def _per_ring(v, n: int, name: str) -> list:
     return [v] * n
 
 
-def rings_auto(theta_max: float, start: float, step: float, margin: float) -> list[float]:
-    """Rings from the rim inwards: last = theta_max - margin, then every `step` down to
-    `start`; one ring at `start` when the rim is closer than that; none if theta_max < start."""
+def rings_auto(theta_max: float, start: float, step: float, margin: float,
+               order: str = "outside_in") -> list[float]:
+    """Rings between `start` and theta_max - margin, `step` apart; one ring at `start` when
+    the rim is closer than that; none if theta_max < start. outside_in: the last ring sits at
+    theta_max - margin and the others step inwards, so every ring moves with theta_max.
+    inside_out: the first ring sits at `start` and the others step outwards, so a change of
+    theta_max only adds or drops the outermost ring."""
+    if order not in ("outside_in", "inside_out"):
+        raise ValueError(f"views.ring_order: {order!r}, expected outside_in | inside_out")
     if theta_max < start:
         return []
     last = theta_max - margin
     if last < start:
         return [float(start)]
     out = []
+    if order == "inside_out":
+        k = 0
+        while start + k * step <= last + 1e-9:
+            out.append(round(start + k * step, 3))
+            k += 1
+        return out
     t = last
     while t >= start - 1e-9:
         out.append(round(t, 3))
@@ -120,7 +132,8 @@ def layout(model, vc: dict, theta_max: float) -> list[ViewSpec]:
     rings = vc["rings_deg"]
     if rings in (None, "auto"):
         rings = rings_auto(theta_max, float(vc["ring_start_deg"]),
-                           float(vc["ring_step_frac"]) * fov, float(vc["edge_margin_frac"]) * fov)
+                           float(vc["ring_step_frac"]) * fov, float(vc["edge_margin_frac"]) * fov,
+                           str(vc.get("ring_order", "outside_in")))
     rings = [float(r) for r in rings]
     lim = math.degrees(model.theta_hi())
     if any(r >= lim for r in rings):

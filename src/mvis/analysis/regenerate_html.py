@@ -60,7 +60,7 @@ from mvis.core.camera_models import is_removed_model, removed_model_message
 from mvis.core.types import (
     CalibrationResult, CameraParams, ExtrinsicTransform, ReprojectionErrorStats,
 )
-from mvis.io.detection_cache import legacy_json_frames
+from mvis.io.detection_cache import legacy_json_frames, run_capture
 from mvis.io.safe_yaml import load_yaml_file_safe
 
 logger = logging.getLogger("regen_html")
@@ -366,7 +366,7 @@ def regenerate_one(out_dir: Path, config_path: Path | None = None,
 
     # Reload detections: sqlite capture first (the default), legacy
     # detections.json as fallback.
-    mvisdb_path = out_dir / "detections.mvisdb"
+    mvisdb_path = run_capture(out_dir)
     cache_path = out_dir / "detections.json"
     all_frames = {}
     if mvisdb_path.exists():

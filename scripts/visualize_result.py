@@ -19,8 +19,9 @@
 """Visualize calibration results in Rerun (post-hoc).
 
 Loads a saved calibration result + detections + thumbnails and replays them in the Rerun
-viewer. No re-calibration needed. Like `mvis.analysis.regenerate_html`, the run's
-``detections.mvisdb`` comes first (its latest solved run and its frames); the YAML (read with
+viewer. No re-calibration needed. Like `mvis.analysis.regenerate_html`, the run capture
+(``detections.mvisdb``, or ``detections_plain.mvisdb`` after a two-pass run that ended on
+its plain pass) comes first (its latest solved run and its frames); the YAML (read with
 the safe numpy-aware loader) and a legacy ``detections.json`` are the fallbacks.
 
 Usage:
@@ -129,7 +130,8 @@ def load_result(run_dir: Path):
         board_pose_times=board_pose_times,
     )
 
-    mvisdb_path = run_dir / "detections.mvisdb"
+    from mvis.io.detection_cache import run_capture
+    mvisdb_path = run_capture(run_dir)
     if mvisdb_path.exists():
         from mvis.analysis.regenerate_html import _result_from_mvisdb
         try:
@@ -154,10 +156,10 @@ def load_frames_and_images(run_dir: Path):
     """Detections (``detections.mvisdb`` first, then a legacy ``detections.json``), the image
     size per camera from its first frame, and the thumbnails."""
     from mvis.analysis.regenerate_html import _frames_from_mvisdb, _load_thumbnails
-    from mvis.io.detection_cache import legacy_json_frames
+    from mvis.io.detection_cache import legacy_json_frames, run_capture
 
     all_frames = {}
-    mvisdb_path = run_dir / "detections.mvisdb"
+    mvisdb_path = run_capture(run_dir)
     if mvisdb_path.exists():
         try:
             all_frames = _frames_from_mvisdb(mvisdb_path)

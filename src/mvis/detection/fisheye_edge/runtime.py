@@ -25,6 +25,7 @@ pool workers rebuild them from the mmap'd map cache).
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass
 import numpy as np
@@ -43,6 +44,11 @@ class CameraProbe:
     topic: str | None
     width: int
     height: int
+
+
+def camera_name(cam) -> str:
+    """A camera-only CameraConfig's name for `cameras:` keys: topic, name or folder."""
+    return cam.topic or cam.name or os.path.basename(str(cam.source_path).rstrip("/"))
 
 
 def init_model(model: str | None, intrinsics, distortion) -> dict | None:
@@ -83,9 +89,11 @@ class EdgeViews:
     def provisional_sig(self) -> str:
         return C.provisional_sig(self.cfg)
 
-    def prepare(self, cameras, init_models=None) -> str | None:
+    def prepare(self, cameras, init_models=None, calibrated=()) -> str | None:
         """Resolve every camera: `cameras` is a list of CameraProbe (camera id = position)
         or {camera id: CameraProbe}; `init_models` likewise ({type, params} or None each).
+        `calibrated`: camera ids whose init model is a solved one (True = every camera), for
+        `choose.board_fit: auto`.
         Returns the cache-key signature, or None when edge views end up off for every camera
         (plain detection, plain key)."""
         if not isinstance(cameras, dict):
@@ -101,13 +109,15 @@ class EdgeViews:
         for cid, cam in sorted(cameras.items()):
             im = init_models.get(cid)
             c = C.resolve(self.cfg, cid, cam.width, cam.height, im, cam.topic,
-                          log=logger.warning)
+                          log=logger.warning,
+                          calibrated=calibrated is True or cid in calibrated)
             self.cams[cid] = c
             if c.enabled:
                 logger.info(f"edge_views cam {cid} ({cam.topic}): {c.width}x{c.height} "
                             f"{c.model.type}, theta_max {c.theta_max_deg:.1f} deg, "
                             f"LIT {list(c.lits)}, {len(c.views)} views at "
-                            f"{sorted({round(v.theta, 1) for v in c.views})} deg")
+                            f"{sorted({round(v.theta, 1) for v in c.views})} deg, "
+                            f"board_fit {'on' if c.choose.board_fit else 'off'}")
             else:
                 logger.info(f"edge_views cam {cid} ({cam.topic}): off (plain detection)")
         if not any(c.enabled for c in self.cams.values()):
@@ -144,6 +154,7 @@ class EdgeViews:
             det = self._dets[cid] = EdgeDetector(cam, views, detect_fn)
         return det
 
-    def detect(self, cid, gray: np.ndarray, detect_fn) -> tuple[dict, dict]:
-        """{tag: (4,2) corners}, stats for one frame of edge-enabled camera `cid`."""
-        return self.detector(cid, detect_fn).detect(gray)
+    def detect(self, cid, gray: np.ndarray, detect_fn, board_xy=None) -> tuple[dict, dict]:
+        """{tag: (4,2) corners}, stats for one frame of edge-enabled camera `cid`.
+        `board_xy`: (4 * tags, 2) board coordinates of the corners, for `choose.board_fit`."""
+        return self.detector(cid, detect_fn).detect(gray, board_xy)

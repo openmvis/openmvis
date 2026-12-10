@@ -54,7 +54,8 @@ def add_datasets_subparser(subparsers) -> None:
     p.add_argument("action", choices=["list", "download", "verify", "convert",
                                       "upload", "export-recipes", "shrink"])
     p.add_argument("--mcap", action="store_true",
-                   help="also emit a ROS2/mcap twin per produced bag")
+                   help="also emit a ROS2/mcap twin per produced bag; with --in BAG: write "
+                        "one verified BAG-stem.mcap file (or --out) for that bag only")
     p.add_argument("--dry-run", action="store_true",
                    help="upload: print the plan without pushing anything")
     p.add_argument("--allow-unverified", action="store_true",
@@ -62,9 +63,11 @@ def add_datasets_subparser(subparsers) -> None:
                         "sha256 for (no integrity check; skipped otherwise)")
     p.add_argument("--out",
                    help="export-recipes: output directory (default: recipes); "
-                        "shrink: the new bag (never overwritten)")
+                        "shrink: the new bag (never overwritten); "
+                        "convert --mcap --in: the .mcap file (never overwritten)")
     p.add_argument("--in", dest="src", metavar="BAG",
-                   help="shrink: the ROS1 bag to make a smaller copy of")
+                   help="shrink: the ROS1 bag to make a smaller copy of; "
+                        "convert --mcap: the ROS1 bag to write one .mcap file for")
     p.add_argument("--window", type=_window, metavar="auto|T0,T1",
                    help="shrink: keep images inside this window only (absolute "
                         "seconds); auto = the motion window MVIS picks from the "
@@ -79,8 +82,10 @@ def add_datasets_subparser(subparsers) -> None:
                    metavar="TOPIC=HZ", help="shrink: rate cap for one image topic, "
                                             "repeatable; overrides --rate")
     p.add_argument("--codec", choices=["raw", "png", "jpeg"], default="raw",
-                   help="shrink: raw keeps sensor_msgs/Image; png (lossless) and "
-                        "jpeg write sensor_msgs/CompressedImage on the same topic")
+                   help="shrink: raw keeps the image messages' bytes; png (lossless) and "
+                        "jpeg write sensor_msgs/CompressedImage on the same topic. "
+                        "Compressed input: jpeg re-encodes 8-bit grey PNG frames; "
+                        "frames that are already JPEG need raw")
     p.add_argument("--jpeg-quality", type=int, default=95, choices=range(1, 101), metavar="1-100",
                    help="shrink: JPEG quality (default 95)")
     p.add_argument("--png-level", type=int, default=3, choices=range(0, 10), metavar="0-9",
@@ -124,6 +129,19 @@ def run_datasets_command(args) -> int:
         from .recipe_export import export_standalone_recipes
         for path in export_standalone_recipes(args.out or "recipes"):
             print(f"wrote {path}")
+        return 0
+    if args.action == "convert" and args.src:
+        if not args.mcap:
+            raise SystemExit("mvis datasets convert --in BAG: only --mcap is supported")
+        from rosbags.convert import ConverterError
+        from rosbags.highlevel import AnyReaderError
+        from .converters.rosbag_to_mcap import write_mcap_file
+        try:
+            out = write_mcap_file(args.src, args.out)
+        except (ValueError, OSError, RuntimeError, ConverterError, AnyReaderError) as e:
+            raise SystemExit(f"mvis datasets convert --mcap: {e}") from None
+        print(f"wrote {out} ({out.stat().st_size / 1e9:.2f} GB), verified against {args.src}; "
+              f"details in {out}.json")
         return 0
     if args.action == "shrink":
         if not args.src or not args.out:

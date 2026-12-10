@@ -172,6 +172,91 @@ def test_rosbag_to_mcap_message_parity(euroc_folder, tmp_path):
     assert count == 6 + 5                       # images + imu samples
 
 
+def test_write_mcap_file_is_one_verified_file(euroc_folder, tmp_path):
+    pytest.importorskip("mcap")
+    import json
+
+    from mvis.datasets.converters.rosbag_to_mcap import verify_mcap_file, write_mcap_file
+    bag = tmp_path / "x_lite.bag"
+    convert_euroc_folder_to_rosbag(euroc_folder, bag)
+    out = write_mcap_file(bag)
+    assert out == tmp_path / "x_lite.mcap" and out.is_file()
+    assert not list(tmp_path.glob("*.part")) and not (tmp_path / "metadata.yaml").exists()
+    side = json.loads((tmp_path / "x_lite.mcap.json").read_text())
+    assert side["verified"] and sum(t["count"] for t in side["topics"].values()) == 6 + 5
+    assert side["topics"] == verify_mcap_file(bag, out)
+    with pytest.raises(FileExistsError):
+        write_mcap_file(bag)
+
+
+def test_write_mcap_file_removes_the_file_when_the_check_is_interrupted(euroc_folder, tmp_path,
+                                                                        monkeypatch):
+    pytest.importorskip("mcap")
+    from mvis.datasets.converters import rosbag_to_mcap
+    bag = tmp_path / "x.bag"
+    convert_euroc_folder_to_rosbag(euroc_folder, bag)
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(rosbag_to_mcap, "verify_mcap_file", stop)
+    with pytest.raises(KeyboardInterrupt):
+        rosbag_to_mcap.write_mcap_file(bag)
+    assert not (tmp_path / "x.mcap").exists() and not (tmp_path / "x.mcap.json").exists()
+
+
+def test_write_mcap_file_fills_an_empty_imu_info_definition(tmp_path):
+    """VI-Rig T265 bags carry realsense2_camera/IMUInfo with an empty definition."""
+    pytest.importorskip("mcap")
+    from rosbags.rosbag1 import Writer
+    from rosbags.typesys import Stores, get_types_from_msg, get_typestore
+
+    from mvis.datasets.converters.rosbag_to_mcap import KNOWN_ROS1_TYPES, write_mcap_file
+    t = "realsense2_camera/msg/IMUInfo"
+    store = get_typestore(Stores.ROS1_NOETIC)
+    store.register(get_types_from_msg(KNOWN_ROS1_TYPES[t], t))
+    msg = store.types[t](frame_id="t265_accel_optical_frame", data=np.arange(12.0),
+                         noise_variances=np.full(3, 6.7e-5), bias_variances=np.full(3, 1e-4))
+    bag = tmp_path / "info.bag"
+    with Writer(bag) as w:
+        c = w.add_connection("/t265/accel/imu_info", t, msgdef="",
+                             md5sum="a02adb3a99530b11ba18a16f40f9512a")
+        w.write(c, 1_000_000_000, store.serialize_ros1(msg, t))
+    side = write_mcap_file(bag)
+    assert side.is_file()
+    import json
+    topics = json.loads((tmp_path / "info.mcap.json").read_text())["topics"]
+    assert topics == {"/t265/accel/imu_info": {"type": t, "count": 1}}
+
+
+def test_verify_mcap_file_catches_a_changed_message(euroc_folder, tmp_path):
+    pytest.importorskip("mcap")
+    from mcap.reader import make_reader
+    from mcap.writer import Writer
+
+    from mvis.datasets.converters.rosbag_to_mcap import verify_mcap_file, write_mcap_file
+    bag = tmp_path / "x.bag"
+    convert_euroc_folder_to_rosbag(euroc_folder, bag)
+    good = write_mcap_file(bag)
+    bad = tmp_path / "bad.mcap"
+    with open(good, "rb") as f, open(bad, "wb") as g:     # same file, last byte of one message flipped
+        reader, w = make_reader(f), Writer(g)
+        w.start()
+        ids, flipped = {}, False
+        for sch, ch, msg in reader.iter_messages(log_time_order=True):
+            if sch.id not in ids:
+                ids[sch.id] = w.register_schema(sch.name, sch.encoding, sch.data)
+            cid = ids.setdefault(("c", ch.id), w.register_channel(ch.topic, ch.message_encoding,
+                                                                  ids[sch.id]))
+            data = msg.data
+            if not flipped and ch.topic.endswith("imu0"):
+                data, flipped = data[:-1] + bytes([data[-1] ^ 1]), True
+            w.add_message(cid, msg.log_time, data, msg.publish_time)
+        w.finish()
+    assert flipped
+    with pytest.raises(ValueError, match="differ"):
+        verify_mcap_file(bag, bad)
+
+
 @pytest.fixture()
 def penncosyvio_sequence(tmp_path):
     """Tiny mp4 (5 frames) + timestamps/IMU in PennCOSYVIO layout."""

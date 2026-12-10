@@ -114,6 +114,7 @@ class AprilTagBoard(Board):
         fast_paths: bool = True,
         edge_views: dict | None = None,
         workers: int | str | None = None,
+        tag_decode: dict | None = None,
     ):
         """
         Args:
@@ -137,6 +138,9 @@ class AprilTagBoard(Board):
                         (``detection.aprilgrid_fast``). Not part of the cache key.
             edge_views: The ``board.detection.edge_views`` block (fisheye edge views, see
                         ``detection.fisheye_edge``); None or ``enabled: false`` = off.
+            tag_decode: The ``board.detection.tag_decode`` options (``aprilgrid_fast.
+                        TAG_DECODE_DEFAULTS``); auto by default (mid and segment quads in the
+                        fisheye edge pass only). Each set option is in the cache key.
             workers: Detection worker processes for the loaders (``io.detect_pool``):
                         None = serial (edge views off) or ``auto`` (edge views on), ``auto``
                         = physical cores, 0 = serial. Not part of the cache key.
@@ -177,6 +181,10 @@ class AprilTagBoard(Board):
         # values are left out, so the defaults below keep today's keys.
         self._large_image_threshold = (None if large_image_threshold is None
                                        else float(large_image_threshold))
+        from mvis.detection.aprilgrid_fast import tag_decode_options
+        self._tag_decode = tag_decode_options(tag_decode)      # a dict: not a key scalar itself
+        for k, v in self._tag_decode.items():                  # each set option is a key scalar
+            setattr(self, f"_tag_decode_{k}", v)
         # knobs that never change detections live in a dict, so they stay out of the key
         self._runtime = {"fast_paths": bool(fast_paths), "workers": workers, "edge_warned": False}
         self._detector = None
@@ -207,26 +215,34 @@ class AprilTagBoard(Board):
         """``board.detection.workers`` as given (see ``io.detect_pool.resolve_workers``)."""
         return self.__dict__.get("_runtime", {}).get("workers")
 
-    def prepare_edge_views(self, cameras, init_models=None) -> None:
+    def prepare_edge_views(self, cameras, init_models=None, calibrated=()) -> None:
         """Resolve the edge-view cameras (``fisheye_edge.runtime.CameraProbe`` per camera,
         in camera order) before a cache key is computed: the key then carries the resolved
-        per-camera config, or nothing when every camera ends up off."""
+        per-camera config, or nothing when every camera ends up off. ``calibrated``: the
+        camera ids (or True = all) whose init model is a solved one (board_fit auto)."""
         if self._edge is None:
             return
-        self._edge_sig = self._edge.prepare(cameras, init_models)
+        self._edge_sig = self._edge.prepare(cameras, init_models, calibrated)
 
-    def _get_detector(self, large_image_threshold: float | None = None):
+    def _get_detector(self, large_image_threshold: float | None = None,
+                      split_merged: bool = False):
         """Lazily construct the aprilgrid detector (import deferred so the optional
         dependency is only required when detection is actually used), one per
-        large-image threshold (None = the board's own, else aprilgrid's default)."""
+        large-image threshold (None = the board's own, else aprilgrid's default) and
+        ``split_merged`` (``aprilgrid_fast.split_merged_quad``; the edge-view passes)."""
         lit = large_image_threshold
         if lit is None:
             lit = self._large_image_threshold
-        if lit is None and self._detector is not None:
+        td = dict(self.__dict__.get("_tag_decode") or {})
+        if td.get("threshold", "auto") == "auto":   # mid only while the edge pass of a SEGMENT_MODELS camera runs
+            td["threshold"] = "mid" if self.__dict__.get("_runtime", {}).get("edge_mid") else "mean20"
+        mid = td["threshold"] == "mid"
+        if lit is None and not split_merged and not mid and self._detector is not None:
             return self._detector
         cache = self.__dict__.setdefault("_detectors", {})
-        if lit is not None and lit in cache:
-            return cache[lit]
+        key = (lit, split_merged, mid)
+        if key in cache and (lit is not None or split_merged or mid):
+            return cache[key]
         try:
             import aprilgrid  # noqa: F401
         except ImportError:
@@ -237,15 +253,19 @@ class AprilTagBoard(Board):
                 "which is NOT compatible with standard pupil-apriltags."
             )
         from mvis.detection.aprilgrid_fast import make_detector
-        det = make_detector(self._tag_family, lit, fast=self.__dict__.get("_runtime", {}).get("fast_paths", True))
-        if lit is None:
+        det = make_detector(self._tag_family, lit, fast=self.__dict__.get("_runtime", {}).get("fast_paths", True),
+                            split_merged=split_merged,
+                            spacing_ratio=self._tag_spacing / self._tag_size,
+                            tag_decode=td)
+        if lit is None and not split_merged and not mid:
             self._detector = det
         else:
-            cache[lit] = det
+            cache[key] = det
         return det
 
     def _detect_at_scale(self, gray: np.ndarray, scale: float = 1.0,
-                         large_image_threshold: float | None = None):
+                         large_image_threshold: float | None = None,
+                         split_merged: bool = False):
         """Run detection at a given scale factor.
 
         Returns:
@@ -260,7 +280,7 @@ class AprilTagBoard(Board):
         else:
             gray_scaled = gray
 
-        detector = self._get_detector(large_image_threshold)
+        detector = self._get_detector(large_image_threshold, split_merged)
         try:
             return detector.detect(gray_scaled), scale
         except cv2.error:
@@ -315,8 +335,11 @@ class AprilTagBoard(Board):
                 max_scale: float | None = None,
                 min_scale: float = 0.5,
                 refine_subpixel: bool = False,
-                large_image_threshold: float | None = None) -> list[Observation]:
-        """Per-frame adaptive multi-scale AprilTag detection.
+                large_image_threshold: float | None = None,
+                split_merged: bool = False, segments: bool = True) -> list[Observation]:
+        """Per-frame adaptive multi-scale AprilTag detection. ``segments``: run the line-segment
+        quad source (``tag_decode.segments``) after the other passes, when it is on; the edge-view
+        passes turn it off and run it once on the full frame instead.
 
         Strategy:
 
@@ -344,10 +367,13 @@ class AprilTagBoard(Board):
         as a list of ``(scale, n_detected, median_tag_px)`` tuples.
 
         ``large_image_threshold`` overrides the board's own for every pass of this call
-        (the edge-view native and view passes use it).
+        (the edge-view native and view passes use it); ``split_merged`` likewise turns on
+        ``aprilgrid_fast.split_merged_quad`` for every pass.
         """
         lit = large_image_threshold
         lit_kw = {} if lit is None else {"large_image_threshold": lit}
+        if split_merged:
+            lit_kw["split_merged"] = True
         import cv2
 
         if len(image.shape) == 3:
@@ -464,6 +490,10 @@ class AprilTagBoard(Board):
                     f"{len(chosen)}/{self._num_tags} tags"
                 )
 
+        if segments:
+            for tag_id, corners in self._segment_tags(gray, {k: v[0] for k, v in chosen.items()}).items():
+                chosen[tag_id] = (corners, None)
+
         # ----- Convert to Observations -----------------------------
         observations: list[Observation] = []
         for tag_id, (corners, _) in chosen.items():
@@ -496,7 +526,23 @@ class AprilTagBoard(Board):
             return self.detect(image)
         import cv2
         gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        tags, stats = edge.detect(cam_id, gray, self._edge_detect_fn)
+        cam = edge.camera(cam_id)
+        fn = self._edge_detect_fn
+        if cam.split_merged:
+            fn = self._edge_detect_split_fn
+        board_xy = None
+        if cam.choose.board_fit:      # choose.choose_board asks the tag's board neighbours
+            board_xy = np.array([self._points_3d[i][:2] for i in range(self._num_tags * 4)])
+        from mvis.detection.aprilgrid_fast import SEGMENT_MODELS
+        self._runtime["edge_mid"] = cam.model.type in SEGMENT_MODELS   # threshold auto -> mid here
+        try:
+            tags, stats = edge.detect(cam_id, gray, fn, board_xy)
+        finally:
+            self._runtime["edge_mid"] = False
+        seg = self._segment_tags(gray, tags, cam.model.unproject, cam.model.type)   # once per frame, lowest rank
+        if seg:
+            tags = {**tags, **seg}
+            stats = {**stats, "segments": len(seg)}
         self._last_edge_stats = stats
         observations: list[Observation] = []
         for tag_id in sorted(tags):
@@ -507,13 +553,130 @@ class AprilTagBoard(Board):
                     point_id=tag_id * 4 + corner_idx, pixel=px, row=int(px[1])))
         return observations
 
-    def _edge_detect_fn(self, img: np.ndarray, lit: float, max_scale: float | None) -> dict:
+    def _edge_detect_fn(self, img: np.ndarray, lit: float, max_scale: float | None,
+                        split_merged: bool = False) -> dict:
         """The edge detector's board detector: {tag: (4,2) corners} of ``detect`` at the
         large-image threshold ``lit`` (tags with all four corners)."""
         by_tag: dict = {}
-        for o in self.detect(img, max_scale=max_scale, large_image_threshold=lit):
+        for o in self.detect(img, max_scale=max_scale, large_image_threshold=lit,
+                             split_merged=split_merged, segments=False):
             by_tag.setdefault(o.point_id // 4, {})[o.point_id % 4] = o.pixel
         return {t: np.array([c[i] for i in range(4)]) for t, c in by_tag.items() if len(c) == 4}
+
+    # B2 board check: a segment tag must sit where its board neighbours put it (fisheye px)
+    _SEG_FIT = ((2.5, 2.0), (4.0, 3.0))       # (neighbour reach in tag pitches, tolerance px), tried in order
+
+    def _segment_tags(self, gray: np.ndarray, have, unproject=None, model_type: str | None = None) -> dict:
+        """Tags from the line-segment quad source (``detection.segment_quads``) whose ids no other
+        pass found: {tag id: (4,2) corners}. With the camera model's ``unproject`` (the edge pass),
+        each tag must also fit its board neighbours (``_board_check``). ``have``: the tags already found, {id: (4,2) corners};
+        only the box ``_missing_box`` predicts for the missing tags is searched (the whole frame
+        when it gives none). Off unless ``tag_decode.segments``. Each quad is decoded as found
+        (``mid`` threshold, at most 1 wrong bit). Its line-intersection corners are then refined by
+        ``segment_quads.refine_corners`` (per-corner side-line refit, 2 passes; a tag that fails it
+        or moves a corner more than max(1.5 px, 0.12 x side) is dropped) and polished by
+        ``segment_quads.window_polish`` (a tag-scaled cornerSubPix window, kept per corner only
+        where it agrees with the refit; a fixed 11x11 window reaches the separator squares on
+        small tags)."""
+        from mvis.detection.aprilgrid_fast import SEGMENT_MODELS
+        seg = self.__dict__.get("_tag_decode", {}).get("segments", "auto")
+        if seg == "auto":                          # only in the edge pass, for a model valid past 90 deg
+            seg = model_type in SEGMENT_MODELS
+        if not seg or len(have) >= self._num_tags:
+            return {}
+        from mvis.detection import segment_quads as SQ
+        from mvis.detection.aprilgrid_fast import fast_family
+        h, w = gray.shape
+        box = self._missing_box(have, (h, w))
+        if box is None:
+            quads = SQ.find_quads(gray)
+        else:
+            x0, y0, x1, y1 = box
+            quads = SQ.find_quads(np.ascontiguousarray(gray[y0:y1, x0:x1]))
+            if len(quads):
+                quads = quads + np.array([x0, y0], quads.dtype)
+        cand = []                                               # (tag, seed corners) in decode order
+        for code, q in SQ.decode_quads(quads, gray, fast_family(self._tag_family)):
+            tid = code - self._start_id
+            if 0 <= tid < self._num_tags and tid not in have and (
+                    (q >= 6).all() and (q[:, 0] < w - 6).all() and (q[:, 1] < h - 6).all()):
+                cand.append((tid, q))                           # else a line intersection off the frame
+        if not cand:
+            return {}
+        out: dict = {}
+        for (tid, q), ref in zip(cand, SQ.refine_corners(gray, [q for _, q in cand])):
+            side = float(np.linalg.norm(q - np.roll(q, -1, 0), axis=1).mean())
+            if tid not in out and np.linalg.norm(ref - q, axis=1).max() <= max(1.5, 0.12 * side):
+                out[tid] = SQ.window_polish(gray, q, ref, side)    # a NaN row (failed refit) never passes
+        return self._board_check(out, have, unproject) if unproject is not None else out
+
+    def _board_check(self, tags: dict, have: dict, unproject) -> dict:
+        """The segment tags of ``tags`` that sit where their board neighbours (the found tags in
+        ``have``) put them: ``fisheye_edge.choose._fit_residual`` (a robust homography of the
+        neighbours on the plane tangent to their rays, through the camera model ``unproject``),
+        tried with the reaches and tolerances of ``_SEG_FIT``; a tag no tier can check (fewer
+        than three neighbours) is dropped. Catches a misread id and badly placed corners.
+        TUM-VI raw, B2 tags Basalt confirms: residual median 0.22 px, 0.7 % dropped."""
+        from mvis.detection.fisheye_edge.choose import _fit_residual
+        bxy = np.array([self._points_3d[i][:2] for i in range(self._num_tags * 4)]).reshape(-1, 4, 2)
+        ctr = bxy.mean(1)
+        pitch = float(np.abs(ctr[1] - ctr[0]).max())
+        board = (bxy / pitch, ctr / pitch)
+        ids = [t for t in have if 0 <= t < self._num_tags]
+        if not ids or not tags:
+            return {}
+        quads = [np.asarray(have[t], float).reshape(4, 2) for t in ids] + [tags[t] for t in tags]
+        rays, ok = unproject(np.concatenate(quads))
+        rays, ok = rays.reshape(-1, 4, 3), ok.reshape(-1, 4).all(1)
+        anchors = {t: (quads[i], rays[i]) for i, t in enumerate(ids) if ok[i]}
+        out = {}
+        for k, tid in enumerate(tags, start=len(ids)):
+            if not ok[k]:
+                continue
+            for reach, tol in self._SEG_FIT:
+                res = _fit_residual(tid, [(quads[k], rays[k])], anchors, board, reach)
+                if res is not None:
+                    if res[0] <= tol:
+                        out[tid] = tags[tid]
+                    break
+        return out
+
+    def _missing_box(self, found: dict, shape) -> tuple | None:
+        """(x0, y0, x1, y1) image box holding every board tag not in ``found`` {id: (4,2) corners}:
+        the found corners and the missing ones predicted by a board-to-image homography of the found
+        tags (RANSAC, so one wrong tag from another pass cannot skew it), plus two tag sides. None
+        (search the whole frame) with fewer than 3 inlier tags or when a prediction falls behind the
+        camera. A fisheye pulls a rim tag from its homography prediction towards the board's centre
+        of view, so the margin covers it."""
+        import cv2
+        h, w = shape
+        if len(found) < 3:
+            return None
+        ids = sorted(found)
+        uv = np.concatenate([np.asarray(found[t], np.float64).reshape(4, 2) for t in ids])
+        bxy = np.array([self._points_3d[t * 4 + k][:2] for t in ids for k in range(4)])
+        sides = np.linalg.norm(uv.reshape(-1, 4, 2) - np.roll(uv.reshape(-1, 4, 2), -1, 1), axis=2)
+        side = float(np.median(sides))
+        H, inl = cv2.findHomography(bxy, uv, cv2.RANSAC, max(3.0, 0.5 * side))
+        if H is None or int(inl.sum()) < 12:
+            return None
+        miss = np.array([self._points_3d[t * 4 + k][:2] for t in range(self._num_tags)
+                         if t not in found for k in range(4)]).reshape(-1, 2)
+        p = np.c_[miss, np.ones(len(miss))] @ H.T
+        p *= np.sign(np.median(np.c_[bxy, np.ones(len(bxy))] @ H[2]))   # found tags at w > 0
+        if (p[:, 2] <= 0).any():
+            return None
+        ok = inl.ravel().astype(bool)
+        pts = np.vstack([uv[ok], np.clip(p[:, :2] / p[:, 2:], -1, max(h, w))])
+        x0, y0 = np.floor(pts.min(0) - 2 * side).astype(int)
+        x1, y1 = np.ceil(pts.max(0) + 2 * side).astype(int)
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w), min(y1, h)
+        return (x0, y0, x1, y1) if x1 - x0 >= 32 and y1 - y0 >= 32 else None
+
+    def _edge_detect_split_fn(self, img: np.ndarray, lit: float, max_scale: float | None) -> dict:
+        """``_edge_detect_fn`` with ``split_merged`` on (cameras with
+        ``edge_views.split_merged``, the default)."""
+        return self._edge_detect_fn(img, lit, max_scale, split_merged=True)
 
     # ------------------------------------------------------------------
     # Adaptive scale-selection helpers
@@ -648,6 +811,7 @@ class AprilTagBoard(Board):
         max_scale: float,
         history: list,
         large_image_threshold: float | None = None,
+        split_merged: bool = False,
     ):
         """Crop around detected tags and upscale just the crop to find
         more tags in the board neighbourhood.
@@ -701,7 +865,7 @@ class AprilTagBoard(Board):
         crop_up = cv2.resize(crop, None, fx=crop_scale, fy=crop_scale,
                               interpolation=cv2.INTER_CUBIC)
         try:
-            dets = self._get_detector(large_image_threshold).detect(crop_up)
+            dets = self._get_detector(large_image_threshold, split_merged).detect(crop_up)
         except cv2.error:
             return None
 

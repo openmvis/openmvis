@@ -5,8 +5,92 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+
+- **Fisheye edge views: tag-detection defaults on, scoped to the edge pass** (2026-12-08). With
+  `board.detection.edge_views` on, the edge pass of a camera whose model projects past 90 deg (kb4, ucm, eucm,
+  double_sphere) now reads tags with `tag_decode.threshold: mid` and adds `tag_decode.segments` quads: both
+  default to the new value `auto`. The view layout defaults to `reach_margin_deg: 24`, `ring_order: inside_out`,
+  `ring_step_frac: 0.243`. Plain detection (no edge views, or an equidistant / radtan / pinhole camera) is
+  unchanged, bit for bit, and keeps its cache keys; edge-pass caches move with fisheye_edge CODE_VERSION 5.
+  Old behaviour: `tag_decode: {threshold: mean20, segments: false}` and
+  `views: {reach_margin_deg: null, ring_order: outside_in, ring_step_frac: 0.29}`. `mid` everywhere was
+  measured and not made a default: on the full regression (180 rows) it added 10-38 % harder corners off the
+  fisheye rim with no better repeatability, and moved TUM-VI raw equidistant fx by +2 px.
+
+### Added
+
+- **`board.detection.tag_decode.threshold: mid`** (opt-in; `auto` default since 2026-12-08, see Changed): AprilGrid bits read against a per-tag
+  threshold (midpoint of the border ring's median and the inner bits' 90th percentile) instead of aprilgrid's
+  mean + 20, which reads dark and low-contrast tags as all black. Off by default (bit-identical); a set option
+  changes the detection cache key. TUM-Fisheye, edge views on: BF2M +31 % corners past 90 deg at the same error,
+  GoPro about 3,100 more tags, no wrong ids (doc/fisheye_edge_views.md, "Tag decode threshold").
+- **`board.detection.tag_decode.segments: true`** (opt-in; `auto` default since 2026-12-08): a second AprilGrid quad source from gradient line
+  segments (OpenCV LSD), run once per frame after the other passes for tag ids none of them found, searching the
+  box a board homography predicts for the missing tags. Off by default (bit-identical); on, it changes the
+  detection cache key. Recovers 96-98 % of TUM-Fisheye's and 89-94 % of TUM-VI's rim corners that only Basalt
+  found, held-out calibration equal or slightly better; about 10-40 ms per frame
+  (doc/fisheye_edge_views.md, "Segment quads (opt-in)").
+- **Edge views: a steadier auto layout** (default since 2026-12-08, see Changed) (`board.detection.edge_views` `views.reach_margin_deg`,
+  `views.ring_order`). `reach_margin_deg: <deg>` caps the camera-only edge pass's outer limit at the plain
+  pass's farthest corner plus that margin, instead of where the solved kb4 stops rising (set by k3/k4 with no
+  data; TUM-Fisheye BF5M: 112-132 deg on three bags, boards seen to about 89 deg). `ring_order: inside_out`
+  lays the rings from `ring_start_deg` outwards, so a change of the outer limit only adds or drops the outermost
+  ring. The defaults (`null`, `outside_in`) keep today's layout. Tested setting: `reach_margin_deg: 24`,
+  `ring_order: inside_out`, `ring_step_frac: 0.243`. TUM-Fisheye, 15 bags: fixed ring positions that no
+  longer follow the decoder (the free layout lost 590 tags on one bag), more corners in every angle band but
+  one (GoPro 60-80 deg, -1), same corner accuracy, held-out BF2M rim error 0.294 -> 0.275 px
+  (doc/fisheye_edge_views.md).
+- **`mvis datasets convert --mcap --in BAG`** writes one `.mcap` file for a ROS1 bag (the form the Hub will host
+  beside each lite bag) instead of a rosbag2 folder, stops if the file exists, checks it message by message
+  against the bag (topics, types, counts, record times, every field; read without `metadata.yaml`) and writes a
+  `.mcap.json` with both SHA-256 sums. Bags whose `realsense2_camera/IMUInfo` topics carry an empty message
+  definition (VI-Rig T265 `imu_info`) convert with the known definition. VI-Rig 4-camera take 01: 1.32 GB, 12
+  topics, 32 s; plays in ROS 2 Humble with the MCAP plugin (the two `imu_info` topics need `realsense2_camera`).
+  The catalog `convert --mcap` keeps writing folders.
+- **Edge views: camera-only two-pass** (`board.detection.edge_views.two_pass`, `auto` by default): with edge views
+  on, a camera-only run detects plainly, solves, and detects again with edge views built from the solved model for
+  each fisheye camera whose solved field of view is over 140 deg (`true`: every fisheye camera; `false`: one pass
+  from the initial model, as before). No initial model is needed. The plain pass is cached in
+  `detections_plain.mvisdb`; it is the final result when no camera takes the edge pass or the edge solve fails.
+  Hilti 2026 cam0, camera-only from no initial model: rim tags more than 5 px off 205 -> 0, solve 0.63 -> 0.54 px
+  RMS, 11.0 -> 3.6 px max.
+- **Edge views: `choose.board_fit`** picks between plain and view corners by how well each fits the tag's board
+  neighbours, and drops a tag that fits in none. `auto` (default) turns it on where the views come from a solved
+  model (cam-IMU `camera_input.path`, the camera-only edge pass); `true` / `false` force it.
+- **`mvis datasets shrink` writes colour bags:** a recording with `bgr8` or `rgb8` images can now be written with
+  `--codec png` or `--codec jpeg`. The images stay colour. Before, only mono images could be re-encoded.
+- `mvis datasets shrink` also works on bags whose image topics are `sensor_msgs/CompressedImage`: the window and the
+  rate caps apply to them, `--codec jpeg` re-encodes 8-bit grey PNG frames, and `--codec raw` (or `png` on PNG frames)
+  keeps their bytes. Frames that are already JPEG are never encoded again. `--window auto` now stops when a camera has
+  no images over all of the window (it is picked from the IMU data alone), and the sidecar records per topic what the
+  source holds (`stored`) and what was written (`written`).
+
+### Changed
+
+- **Edge views: the `l2pro` preset turns board fit on** and uses the toolbox's angle rules (85 deg, no drop)
+  instead of the reference detector's 55 / 75. On XGRIDS L2 Pro takes 1 and 2, rim tags more than 5 px off fell
+  from 149 / 450 to 42 / 130 and the solve from 1.65 / 2.02 to 1.39 / 1.56 px RMS. Set `choose: {edge_deg: 55,
+  drop_native_deg: 75, board_fit: false}` to get the earlier choice; existing `l2pro` caches are rebuilt once.
+- **cam-IMU: each vision-IMU frame is anchored on the nearer state** (`solve.vision_imu_anchor: nearest`, was
+  `lower`). Base-camera frames sit on states; with `lower` a seed time offset at or below zero anchored each of them
+  on the previous state, so its pose rode on the rough init velocity over a whole state interval. XGRIDS L2 Pro
+  take 2 with edge views (seed td -0.63 ms, true about +1.35 ms): init 19.9 -> 2.1 px median, solve stuck at
+  57 px -> 2.02 px RMS. Set `lower` to get the earlier anchoring.
+- **Edge views keep the plain detector's corners up to 85 deg:** `choose.edge_deg` is now 85 (was 55) and
+  `choose.drop_native_deg` is off (was 75). On the recording above a view was never closer to the board than the
+  plain corners where both existed, and the plain tags the drop rule removed were all good. The `l2pro` preset
+  follows (see its entry above). Edge-view detections differ from 0.4.4; set the two keys to get the earlier rule. Existing
+  edge-view detection caches are rebuilt once.
+
 ### Fixed
 
+- **Edge views no longer put a tag corner on the separator square:** where a tag corner and the black separator
+  square beside it stay joined after thresholding, the tag detector either dropped the tag or, rarely, returned
+  it with one corner on the far corner of the square (12-24 px off; 35 tags in 2,192 frames of a four-fisheye
+  recording). Edge-view cameras now split such an outline at the junction and keep the tag
+  (`board.detection.edge_views.defaults.split_merged`, on by default; limits follow the board's spacing ratio).
+  Detection with edge views off is unchanged.
 - **Quick start config runs from the public repository:** `examples/quickstart/cam_imu_virig_april_01_lite.yaml`
   was missing from the public tree in 0.4.4, and it read its camera prior from a folder that is not published.
   The prior now sits beside it (`examples/quickstart/mvis_4imus_3cams_calib.yaml`, same values).

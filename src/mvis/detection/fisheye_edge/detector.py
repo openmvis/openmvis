@@ -35,7 +35,7 @@ import numpy as np
 
 from mvis.detection.aprilgrid_fast import share_blur
 from mvis.detection.fisheye_edge import views as V
-from mvis.detection.fisheye_edge.choose import choose
+from mvis.detection.fisheye_edge.choose import choose, choose_board
 
 
 class EdgeDetector:
@@ -68,7 +68,7 @@ class EdgeDetector:
         m = self.cam.prior_margin
         return [i for i, v in enumerate(self.views) if v.contains(rays, m).any()]
 
-    def detect(self, gray: np.ndarray) -> tuple[dict, dict]:
+    def detect(self, gray: np.ndarray, board_xy=None) -> tuple[dict, dict]:
         T = self.t
         t0 = time.perf_counter()
         nat = self.native(gray)
@@ -99,7 +99,11 @@ class EdgeDetector:
                     cands.setdefault(tag, []).append((uv, d, float(np.degrees(np.arctan(d / v.f)))))
             T["full"] += time.perf_counter() - tb
         t3 = time.perf_counter()
-        tags, st = choose(nat, cands, self.model.theta_deg, self.cam.choose)
+        if self.cam.choose.board_fit and board_xy is not None:
+            tags, st = choose_board(nat, cands, self.model.theta_deg, self.cam.choose,
+                                    self.model.unproject, board_xy)
+        else:
+            tags, st = choose(nat, cands, self.model.theta_deg, self.cam.choose)
         T["choose"] += time.perf_counter() - t3
         self.n["frames"] += 1
         self.n["gated"] += len(sel)

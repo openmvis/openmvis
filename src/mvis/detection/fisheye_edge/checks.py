@@ -58,6 +58,9 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
         cfg = C.load(ev)
     except (ValueError, OSError) as e:
         return out + [("fail", "board.detection.edge_views.preset", str(e))]
+    if not _tri(cfg.get("two_pass")):
+        out.append(("fail", "board.detection.edge_views.two_pass",
+                    f"two_pass {cfg.get('two_pass')!r} must be auto, true or false"))
     if not cfg.get("enabled"):
         if set(ev) - {"enabled"}:
             out.append(("warn", "board.detection.edge_views",
@@ -98,6 +101,11 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
     return out
 
 
+def _tri(v) -> bool:
+    """auto | true | false (not 1, 'yes', 'on')."""
+    return v == "auto" or isinstance(v, bool)
+
+
 def _check_camera_block(name: str, cb: dict) -> list:
     out = []
     fid = "board.detection.edge_views"
@@ -116,6 +124,10 @@ def _check_camera_block(name: str, cb: dict) -> list:
     elif not typ and mb.get("source", "init") != "init":
         out.append(("fail", f"{fid}.model", f"{name}: model needs source: init or a type "
                                            "with params"))
+    if not _tri((cb.get("choose") or {}).get("board_fit", "auto")):
+        out.append(("fail", f"{fid}.choose", f"{name}: choose.board_fit must be auto, true or false"))
+    if not isinstance(cb.get("split_merged", True), bool):
+        out.append(("fail", fid, f"{name}: split_merged must be true or false"))
     v = cb.get("views") or {}
     cap = v.get("theta_max_deg")
     if cap is not None:
@@ -124,6 +136,15 @@ def _check_camera_block(name: str, cb: dict) -> list:
                 raise ValueError
         except (TypeError, ValueError):
             out.append(("fail", f"{fid}.views", f"{name}: views.theta_max_deg must be in (0, 180)"))
+    if v.get("ring_order", "outside_in") not in ("outside_in", "inside_out"):
+        out.append(("fail", f"{fid}.views", f"{name}: views.ring_order must be outside_in or inside_out"))
+    rm = v.get("reach_margin_deg")
+    if rm is not None:
+        try:
+            if isinstance(rm, bool) or not 0 <= float(rm) < 90:
+                raise ValueError
+        except (TypeError, ValueError):
+            out.append(("fail", f"{fid}.views", f"{name}: views.reach_margin_deg must be null or in [0, 90)"))
     for key in ("fov_deg", "gate_frac"):
         try:
             if float(v.get(key)) <= 0:

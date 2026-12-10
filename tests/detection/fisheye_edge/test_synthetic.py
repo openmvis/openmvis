@@ -80,7 +80,10 @@ def test_board_detect_camera_runs_edge_views(tmp_path):
     img, gt, *_ = scene(W, H, 85, 20, 35, 0.45)
     blk = edge_block(W, H, runtime={"map_cache_dir": str(tmp_path)},
                      cameras={1: {"enabled": False}})
-    b = AprilTagBoard(rows=6, cols=6, tag_size=0.0554, tag_spacing=0.3, edge_views=blk)
+    # tag_decode pinned to the plain reader: the bare-pipeline check below runs outside the
+    # edge pass, where threshold / segments auto would read differently (test_tag_decode covers auto)
+    b = AprilTagBoard(rows=6, cols=6, tag_size=0.0554, tag_spacing=0.3, edge_views=blk,
+                      tag_decode={"threshold": "mean20", "segments": False})
     plain = b.detect(img)
     assert b._edge_sig.startswith("cfg")                       # provisional until prepared
     assert len(b.detect_camera(img, 0)) == len(plain)          # unprepared: plain, warned

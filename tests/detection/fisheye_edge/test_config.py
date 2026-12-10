@@ -46,7 +46,11 @@ def test_preset_merge_and_override():
     cfg = C.load({"enabled": True, "preset": "l2pro", "defaults": {"views": {"n_az": 6}}})
     assert cfg["defaults"]["views"]["rings_deg"] == [65, 85]         # from the preset
     assert cfg["defaults"]["views"]["n_az"] == 6                     # user wins
-    assert cfg["defaults"]["choose"]["edge_deg"] == 55.0             # from DEFAULTS
+    assert cfg["defaults"]["choose"]["board_fit"] is True            # from the preset
+    assert cfg["defaults"]["choose"]["edge_deg"] == 85.0             # from DEFAULTS
+    assert cfg["defaults"]["choose"]["drop_native_deg"] is None
+    assert cfg["defaults"]["choose"]["confirm_mrad"] == 1.56
+    assert C.load({"enabled": True})["defaults"]["choose"]["board_fit"] == "auto"   # no preset
     assert cfg["runtime"]["start_method"] == "spawn"
     with pytest.raises(ValueError):
         C.load({"preset": "no_such_preset"})
@@ -144,7 +148,8 @@ def test_gate_min_px_small_views_gate_at_full_size():
 
 
 def test_l2_auto_focal_near_1000():
-    cam = C.resolve(C.load({"defaults": {"views": {"theta_max_deg": 99.1}}}), 0, 4000, 3000, L2_INIT)
+    cam = C.resolve(C.load({"defaults": {"views": {"theta_max_deg": 99.1, "ring_order": "outside_in",   # the pre-2026-12-07 ring rule
+                                                   "ring_step_frac": 0.29}}}), 0, 4000, 3000, L2_INIT)
     rings = sorted({v.theta for v in cam.views})
     assert len(rings) == 2
     for v in cam.views:
@@ -163,6 +168,7 @@ def test_edge_sig_changes_with_any_setting():
         {"choose": {"edge_deg": 50}},
         {"views": {"n_az": 6}},
         {"views": {"rings_deg": [60, 85]}},
+        {"split_merged": False},
     ]
     sigs = {sig0}
     for ch in changes:
@@ -233,3 +239,114 @@ def test_explicit_ring_past_model_limit_fails_clearly():
     m = {"type": "eucm", "params": [600.0, 600.0, 1000.0, 750.0, 0.695, 0.885]}   # ends ~115 deg
     with pytest.raises(ValueError, match="valid limit"):
         C.resolve(C.load({"defaults": {"views": {"rings_deg": [65, 120]}}}), 0, 2000, 1500, m)
+
+
+def test_frame_theta_max_deg_is_resolves_rule():
+    from tests.detection.fisheye_edge.synth import lens
+    from mvis.detection.fisheye_edge.model import FisheyeModel
+    W, H = 1280, 1024
+    f, cx, cy = lens(W, H)                                    # 200 deg equidistant
+    m = {"type": "kb4", "params": [f, f, cx, cy, 0, 0, 0, 0]}
+    cam = C.resolve(C.load({"defaults": {"model": m}}), 0, W, H)
+    assert C.frame_theta_max_deg(FisheyeModel(**m), W, H) == cam.theta_max_deg
+    eucm = {"type": "eucm", "params": [350.0, 350.0, 736.0, 720.0, 0.695, 0.885]}
+    lim = C.frame_theta_max_deg(FisheyeModel(**eucm), 1472, 1440)  # corners past the model
+    assert lim == pytest.approx(math.degrees(FisheyeModel(**eucm).theta_hi()), abs=0.01)
+
+
+def test_board_fit_auto_follows_calibrated():
+    m, _ = _eq(190, 1280, 1024)
+
+    def cam(bf, calibrated, explicit=False):
+        d = {"choose": {"board_fit": bf}} if bf is not None else {}
+        if explicit:
+            d["model"] = m
+        return C.resolve(C.load({"defaults": d}), 0, 1280, 1024,
+                         None if explicit else m, calibrated=calibrated)
+    off = cam(False, False)
+    assert C.edge_sig([cam("auto", False)]) == C.edge_sig([off])   # uncalibrated: keys unchanged
+    assert C.edge_sig([cam(None, False)]) == C.edge_sig([off])     # 'auto' is the default
+    assert not cam("auto", False).choose.board_fit                 # the string is not truthy here
+    on = cam("auto", True)
+    assert on.choose.board_fit and C.edge_sig([on]) != C.edge_sig([off])
+    assert not cam("auto", True, explicit=True).choose.board_fit   # explicit model: not solved
+    assert cam(True, False).choose.board_fit and not cam(False, True).choose.board_fit
+
+
+def test_l2pro_preset_turns_board_fit_on_with_its_explicit_model():
+    """The preset names a model, which `auto` would not trust; it sets board_fit itself, with
+    the toolbox's angle rules, and a run can still turn it off."""
+    cam = C.resolve(C.load({"enabled": True, "preset": "l2pro"}), 0, 4000, 3000)
+    ch = cam.choose
+    assert ch.board_fit and ch.fit_px > 0
+    assert (ch.edge_deg, ch.drop_native_deg, ch.confirm_px, ch.centre_px) == (85.0, None, 1.5, 300.0)
+    off = C.resolve(C.load({"enabled": True, "preset": "l2pro",
+                            "defaults": {"choose": {"board_fit": False}}}), 0, 4000, 3000)
+    assert not off.choose.board_fit and C.edge_sig([off]) != C.edge_sig([cam])
+
+
+def test_rings_auto_inside_out_steps_from_start():
+    step, margin = 0.29 * 70, 0.17 * 70
+    assert rings_auto(120.0, 55.0, step, margin, "inside_out") == [55.0, 75.3, 95.6]
+    # theta_max moves 10 deg: the inner rings stay put, only the outermost one comes or goes
+    assert rings_auto(110.0, 55.0, step, margin, "inside_out") == [55.0, 75.3, 95.6]
+    assert rings_auto(105.0, 55.0, step, margin, "inside_out") == [55.0, 75.3]
+    assert rings_auto(140.0, 55.0, step, margin, "inside_out") == [55.0, 75.3, 95.6, 115.9]
+    # outside_in (the default) moves every ring with theta_max
+    a, b = rings_auto(120.0, 55.0, step, margin), rings_auto(122.0, 55.0, step, margin)
+    assert len(a) == len(b) and all(abs(y - x - 2.0) < 1e-6 for x, y in zip(a, b))
+    # same edge cases as outside_in
+    assert rings_auto(60.0, 55.0, step, margin, "inside_out") == [55.0]
+    assert rings_auto(50.0, 55.0, step, margin, "inside_out") == []
+    with pytest.raises(ValueError, match="ring_order"):
+        rings_auto(120.0, 55.0, step, margin, "middle")
+
+
+def test_view_layout_defaults_and_the_old_rule():
+    """Defaults since 2026-12-07: reach cap 24 deg, rings inside-out every 0.243 x fov. Setting
+    reach_margin_deg: null keeps the frame-corner rule (a reach in the init model then does nothing)."""
+    v = C.load({})["defaults"]["views"]
+    assert v["ring_order"] == "inside_out" and v["reach_margin_deg"] == 24.0 and v["ring_step_frac"] == 0.243
+    old = {"defaults": {"views": {"reach_margin_deg": None, "ring_order": "outside_in", "ring_step_frac": 0.29}}}
+    m, _ = _eq(260, 1280, 1024)
+    base = C.resolve(C.load(old), 0, 1280, 1024, m)
+    same = C.resolve(C.load(old), 0, 1280, 1024, {**m, "reach_deg": 80.0})
+    assert same.to_dict() == base.to_dict() and same.theta_max_deg == base.theta_max_deg
+    assert C.edge_sig([same]) == C.edge_sig([base])
+
+
+def test_reach_caps_theta_max():
+    m, _ = _eq(260, 1280, 1024)
+    cfg = C.load({"defaults": {"views": {"reach_margin_deg": 10, "ring_order": "inside_out", "ring_step_frac": 0.29}}})
+    logs = []
+    cam = C.resolve(cfg, 0, 1280, 1024, {**m, "reach_deg": 89.0}, log=logs.append)
+    assert cam.theta_max_deg == pytest.approx(99.0)
+    assert sorted({v.theta for v in cam.views}) == [55.0, 75.3]
+    assert not logs                                   # no "theta_max from the frame corners" warning
+    # no reach (cam-IMU, initial model): today's rule
+    free = C.resolve(cfg, 0, 1280, 1024, m)
+    assert free.theta_max_deg > 120
+    # the reach never widens theta_max past the frame corners, and theta_max_deg still caps
+    far = C.resolve(cfg, 0, 1280, 1024, {**m, "reach_deg": 170.0})
+    assert far.theta_max_deg == free.theta_max_deg
+    capped = C.resolve(C.load({"defaults": {"views": {"reach_margin_deg": 10,
+                                                      "theta_max_deg": 90}}}),
+                       0, 1280, 1024, {**m, "reach_deg": 89.0})
+    assert capped.theta_max_deg == 90.0
+    # an explicit model ignores the reach (it is measured under the plain-pass model)
+    ex = C.load({"defaults": {"model": m, "views": {"reach_margin_deg": 10}}})
+    assert C.resolve(ex, 0, 1280, 1024, {**m, "reach_deg": 89.0}).theta_max_deg \
+        == free.theta_max_deg
+    # the cache key follows the layout the reach gives
+    assert C.edge_sig([cam]) != C.edge_sig([free])
+
+
+def test_new_view_keys_checked():
+    from mvis.detection.fisheye_edge.checks import _check_camera_block
+    defaults = C.load({})["defaults"]
+    assert not _check_camera_block("cam0", defaults)
+    bad = [{"ring_order": "inwards"}, {"reach_margin_deg": -1}, {"reach_margin_deg": "ten"},
+           {"reach_margin_deg": True}]
+    for b in bad:
+        cb = C.deep_merge(defaults, {"views": b})
+        assert _check_camera_block("cam0", cb), b

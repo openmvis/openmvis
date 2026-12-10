@@ -60,6 +60,7 @@ def create_board(config: BoardConfig) -> Board:
             fast_paths=det.fast_paths,
             edge_views=det.edge_views,
             workers=det.workers,
+            tag_decode=det.tag_decode,
         )
     elif config.board_type == "aruco":
         from mvis.detection.aruco_board import ArucoBoard

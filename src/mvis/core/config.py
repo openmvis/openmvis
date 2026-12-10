@@ -57,6 +57,11 @@ class DetectionConfig:
     # fisheye edge views (detection/fisheye_edge, doc/fisheye_edge_views.md):
     # {enabled: false, preset, defaults, cameras, runtime}. Off by default.
     edge_views: dict = field(default_factory=dict)
+    # AprilGrid tag-decode options (detection/aprilgrid_fast.py TAG_DECODE_DEFAULTS):
+    # {threshold: auto | mean20 | mid, segments: auto | false | true}. Empty = auto / auto: mid and segment quads
+    # only in the fisheye edge pass of a kb4 / ucm / eucm / double_sphere camera; plain detection is aprilgrid's,
+    # bit for bit. A set option changes the cache key.
+    tag_decode: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -585,7 +590,11 @@ class CamImuCalibConfig:
     vision_pose: str = "imu"
     vision_imu_gyro: str = "calibrated"   # "calibrated" (live Dw/Da/Tg) | "raw" (identity)
     vision_imu_dw_column: bool = True     # False: Dw in the residual, Jacobian column zeroed
-    vision_imu_anchor: str = "lower"      # "lower" = X(j-1) | "nearest" bracketing state
+    # Anchor state of each vision-IMU frame: "nearest" = the bracketing state nearer the capture time
+    # (default since 2026-12-05) | "lower" = always X(j-1). Base-camera frames sit on states, so with
+    # "lower" a seed td <= 0 anchors them on the previous state and their poses ride on the init
+    # velocities over a whole state interval (XGRIDS L2 Pro take 2 with edge views: init 20 px, solve stuck).
+    vision_imu_anchor: str = "nearest"
     # True: the vision-IMU factor integrates once and corrects linearly, like an IMU factor; it
     # integrates again only when t_ga (tga_relin_threshold_s) or td moves far. False: at every evaluation.
     vision_imu_linearized: bool = True

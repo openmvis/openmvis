@@ -31,7 +31,9 @@ case "$TIER" in
   solver)      ARGS=(
     "tests/cam_imu/test_pipeline_cam_imu.py::test_pipeline_recovers_calibration[0.0]"
     "tests/integration/test_digital_twins.py::test_imu_factor_recovers_truth_without_noise[twin_gs]"
-    tests/integration/test_digital_twins.py::test_t_ga_term_removes_the_gs_bias
+    tests/integration/test_digital_twins.py::test_lower_anchor_without_t_ga_term_has_the_gs_pull
+    tests/integration/test_digital_twins.py::test_t_ga_term_removes_the_gs_pull
+    tests/integration/test_digital_twins.py::test_nearest_anchor_has_no_gs_pull_without_the_t_ga_term
     tests/cam_imu/test_pipeline_vision_imu.py::test_t_ga_term_solves_end_to_end
     tests/cam_imu/test_golden_camimu_multi.py::test_linearized_fit_matches_the_exact_factor
   ) ;;

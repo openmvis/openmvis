@@ -64,6 +64,34 @@ def test_marked_folder_is_cleared_but_caches_logs_and_marker_stay(tmp_path):
     assert (out / "thumbnails" / "f0.jpg").exists()
 
 
+def test_two_pass_plain_cache_is_kept_and_its_view_is_ours(tmp_path):
+    out = _mvis_run_folder(tmp_path)
+    (out / "detections_plain.mvisdb").write_bytes(b"db")
+    (out / "detections_plain.json").write_text("{}")
+    (out / "detections_plain.mvisdb.export_check_4.yaml").write_text("")
+    assert cam_run._is_mvis_output(out / "detections_plain.mvisdb.export_check_4.yaml", "tum_cam1")
+    cam_run.clean_output_dir(out, "tum_cam1")
+    assert sorted(p.name for p in out.iterdir()) == [
+        "detections_plain.json", "detections_plain.mvisdb", "thumbnails", "tum_cam1.log"]
+
+
+def test_readers_open_the_capture_written_last(tmp_path):
+    """A run that ends on its plain pass attaches to detections_plain.mvisdb; readers
+    (db_stats, regenerate_html, visualize_result) must not take an older detections.mvisdb."""
+    import os
+    from mvis.io.detection_cache import run_capture
+    assert run_capture(tmp_path) == tmp_path / "detections.mvisdb"      # none yet
+    plain, edge = tmp_path / "detections_plain.mvisdb", tmp_path / "detections.mvisdb"
+    plain.write_bytes(b"db")
+    assert run_capture(tmp_path) == plain
+    edge.write_bytes(b"db")
+    os.utime(plain, ns=(1, 1))
+    assert run_capture(tmp_path) == edge
+    os.utime(edge, ns=(1, 1))
+    os.utime(plain, ns=(2, 2))
+    assert run_capture(tmp_path) == plain
+
+
 def test_cache_alone_marks_the_folder_as_ours(tmp_path):
     """Run folders from before the marker existed keep working through their cache."""
     out = _mvis_run_folder(tmp_path)

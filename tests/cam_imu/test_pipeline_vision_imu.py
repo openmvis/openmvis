@@ -21,6 +21,7 @@ pipeline, converges on the seeded synthetic scenario of
 test_cam_imu_sim_recovery, and the default "interp" path is byte-identical in
 its factor list. Marked slow (real GTSAM solves)."""
 import re
+import gtsam
 import numpy as np
 import pytest
 
@@ -90,8 +91,36 @@ def test_imu_is_the_default_and_each_setting_builds_its_factor():
     assert all(isinstance(f, CameraCalibImuFactor) for _c, _j, f in imu)
     assert len(imu) == len(interp)
     for (_c, j, f) in imu:
-        assert f.keys[0] == P.X(j - 1) and f.keys[1] == P._Vk(j - 1)   # lower anchor
+        assert f.keys[0] in (P.X(j - 1), P.X(j))                       # nearer bracketing state
+        assert f.keys[1] == P._Vk(gtsam.Symbol(f.keys[0]).index())
         assert f.keys[4] == P.I0
+
+
+@pytest.mark.parametrize("td_seed", [-0.002, 0.002])
+def test_default_anchor_is_the_nearer_state_for_either_seed_td_sign(td_seed):
+    """Base-camera frames sit on states. Whatever the sign of the seed td, the default anchor is
+    the state nearest each frame's capture time, so no frame's pose is carried over a whole state
+    interval on the init velocity ("lower" with td <= 0 did that: L2 Pro take 2, init 20 px)."""
+    import dataclasses
+    from mvis.calibration import pipeline_cam_imu as P
+    gt, cams, t_imu, w_m, a_m, aux = _scenario()
+    got, orig_build, orig_init = {}, P.build_joint_graph, P.initialize_cam_imu
+
+    def init(*a, **k):
+        return dataclasses.replace(orig_init(*a, **k), td=td_seed)
+
+    def spy(*a, **k):
+        out = orig_build(*a, **k)
+        got["t_states"], got["f"] = np.asarray(a[0]), [f for _c, _j, f in out[2]]
+        return out
+    P.initialize_cam_imu, P.build_joint_graph = init, spy
+    try:
+        recover(cams, gt.board_points_local, t_imu, w_m, a_m, aux, CamImuCalibConfig(max_iterations=1))
+    finally:
+        P.initialize_cam_imu, P.build_joint_graph = orig_init, orig_build
+    half = 0.5 * np.max(np.diff(got["t_states"]))
+    reach = np.array([abs(f.dt_anchor + td_seed) for f in got["f"]])   # anchor -> capture
+    assert len(reach) > 50 and reach.max() <= half + 1e-9
 
 
 def test_frame_dt_pipeline_converges_and_reports():

@@ -90,11 +90,22 @@ def test_imu_factor_recovers_truth_with_noise(name):
     check_limits(run(name, noise=True), LIMITS_NOISE[name])
 
 
-def test_t_ga_term_removes_the_gs_bias():
-    """Without t_ga in the vision-IMU factor the GS estimate is pulled by about 1.3 ms
-    (2026-11-29: -1.31 ms without the term, -0.02 ms with it)."""
-    assert run(GS, vision_imu_t_ga=False)["t_ga_ms"] < -1.0
-    assert abs(run(GS)["t_ga_ms"]) < 0.15
+def test_lower_anchor_without_t_ga_term_has_the_gs_pull():
+    """With the "lower" anchor and no t_ga in the vision-IMU factor the GS estimate is pulled by
+    about 1.3 ms (2026-11-29: -1.31 ms). One twin solve per test: each test stays under the CI
+    per-test timeout (300 s; one solve takes up to about 2 min there)."""
+    assert run(GS, vision_imu_t_ga=False, vision_imu_anchor="lower")["t_ga_ms"] < -1.0
+
+
+def test_t_ga_term_removes_the_gs_pull():
+    """The same with the term: -0.02 ms (2026-11-29)."""
+    assert abs(run(GS, vision_imu_anchor="lower")["t_ga_ms"]) < 0.15
+
+
+def test_nearest_anchor_has_no_gs_pull_without_the_t_ga_term():
+    """The "nearest" anchor (default since 2026-12-05) integrates each frame over a few ms only:
+    no pull even without the term (2026-12-05: -0.02 ms)."""
+    assert abs(run(GS, vision_imu_t_ga=False)["t_ga_ms"]) < 0.15
 
 
 @pytest.mark.parametrize("name,low,high", [(GS, -5.0, -2.5), (RS, -18.0, -11.0)])

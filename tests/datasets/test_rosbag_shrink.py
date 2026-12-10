@@ -64,7 +64,7 @@ def _header(ns, seq=0):
 
 def _image(ns, seq, encoding="mono8"):
     depth = np.uint16 if encoding == "mono16" else np.uint8
-    channels = 3 if encoding == "rgb8" else 1
+    channels = 3 if encoding in ("rgb8", "bgr8") else 1
     pixels = np.random.default_rng(ns % 2**32).integers(0, 256, (H, W * channels)).astype(depth)
     return Image(header=_header(ns, seq), height=H, width=W, encoding=encoding, is_bigendian=0,
                  step=pixels.strides[0], data=np.frombuffer(pixels.tobytes(), np.uint8))
@@ -197,7 +197,7 @@ def test_margin_keeps_image_time_around_the_window(source, tmp_path):
     assert _decimate(lite[MONO], 4.0).all()
 
 
-@pytest.mark.parametrize("encoding", ["mono8", "mono16"])
+@pytest.mark.parametrize("encoding", ["mono8", "mono16", "bgr8", "rgb8"])
 def test_png_gives_the_same_pixels_in_the_mvis_reader(encoding, tmp_path):
     source = _write_source(tmp_path / "full.bag", encoding)
     out = tmp_path / "png.bag"
@@ -218,7 +218,7 @@ def test_png_gives_the_same_pixels_in_the_mvis_reader(encoding, tmp_path):
     assert lite and set(lite) < set(full)           # same topic, record time and header stamp
     for key, (msgtype, pixels, fmt) in lite.items():
         assert msgtype == "sensor_msgs/msg/CompressedImage"
-        assert fmt == f"{encoding}; png compressed "
+        assert fmt == f"{encoding}; png compressed " + ("bgr8" if encoding in ("bgr8", "rgb8") else "")
         np.testing.assert_array_equal(pixels, full[key][1])
     other = _messages(out, (IMU, NOTE))[0]
     assert other == _messages(source, (IMU, NOTE))[0]
@@ -233,6 +233,18 @@ def test_jpeg_writes_compressed_images(source, tmp_path):
         msg = deserialize(raw, conn.msgtype)
     assert msg.format == "mono8; jpeg compressed " and bytes(msg.data[:3]) == b"\xff\xd8\xff"
     assert info["codec"] == "jpeg" and info["jpeg_quality"] == 100
+
+
+def test_jpeg_keeps_colour(tmp_path):
+    import cv2
+    out = tmp_path / "jpeg.bag"
+    shrink_rosbag(_write_source(tmp_path / "colour.bag", "bgr8"), out, codec="jpeg")
+    reader, deserialize = open_bag(out)
+    with reader as r:
+        conn, _t, raw = next(m for m in r.messages() if m[0].topic == MONO)
+        msg = deserialize(raw, conn.msgtype)
+    assert msg.format == "bgr8; jpeg compressed bgr8"
+    assert cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_UNCHANGED).shape == (H, W, 3)
 
 
 def test_window_auto_is_the_motion_window_of_source_and_output(source, tmp_path):
@@ -260,10 +272,10 @@ def test_never_overwrites_and_removes_a_partial_output(source, tmp_path):
     assert out.read_bytes() == b"keep me"
     with pytest.raises(Exception, match="exist"):
         shrink_rosbag(source, source)
-    colour = _write_source(tmp_path / "colour.bag", "rgb8")
+    bayer = _write_source(tmp_path / "bayer.bag", "bayer_rggb8")
     failed = tmp_path / "failed.bag"
-    with pytest.raises(ValueError, match="rgb8"):   # fails at the first image, after the file exists
-        shrink_rosbag(colour, failed, codec="png")
+    with pytest.raises(ValueError, match="bayer_rggb8"):   # fails at the first image, after the file exists
+        shrink_rosbag(bayer, failed, codec="png")
     assert not failed.exists() and not (tmp_path / "failed.bag.shrink.json").exists()
 
 
@@ -455,3 +467,118 @@ def test_cli_not_a_bag_is_a_message(tmp_path):
         with pytest.raises(SystemExit, match="mvis datasets shrink: "):
             args.func(args)
     assert not (tmp_path / "x.bag").exists()
+
+
+# ---- sensor_msgs/CompressedImage input (bags that already hold PNG or JPEG frames) ----
+
+Compressed = TS.types["sensor_msgs/msg/CompressedImage"]
+CAM = "/cam0/image_raw/compressed"
+
+
+def _compressed_bag(path, ext=".png", pixels=None, stamps_s=np.arange(8.0, 16.0, 0.1), imu_s=(0.0, 20.0)):
+    """One CompressedImage camera (10 Hz, 8-16 s by default) and the 50 Hz IMU; returns {stamp ns: payload}."""
+    import cv2
+    sent = {}
+    with Writer(path) as w:
+        cam = w.add_connection(CAM, Compressed.__msgtype__, typestore=TS)
+        imu = w.add_connection(IMU, Imu.__msgtype__, typestore=TS)
+        rows = [(T0 + int(round(s * 1e9)), "cam") for s in stamps_s]
+        rows += [(T0 + int(round(s * 1e9)), "imu") for s in np.arange(imu_s[0], imu_s[1], 0.02)]
+        for seq, (ns, kind) in enumerate(sorted(rows)):
+            if kind == "imu":
+                w.write(imu, ns, TS.serialize_ros1(_imu(ns, seq), Imu.__msgtype__))
+                continue
+            image = pixels if pixels is not None else \
+                np.random.default_rng(ns % 2**32).integers(0, 256, (16, 24)).astype(np.uint8)
+            ok, data = cv2.imencode(ext, image)
+            assert ok
+            sent[ns] = data.tobytes()
+            w.write(cam, ns + LATENCY, TS.serialize_ros1(Compressed(
+                header=_header(ns, seq), format="png" if ext == ".png" else "jpeg", data=data.reshape(-1)),
+                Compressed.__msgtype__))
+    return sent
+
+
+def _read_compressed(path):
+    """[(header stamp ns, record time ns, format, payload bytes)] of the camera, and every other raw message."""
+    cam, other = [], []
+    with Reader(path) as r:
+        for conn, t_ns, raw in r.messages():
+            if conn.topic != CAM:
+                other.append((conn.topic, t_ns, bytes(raw)))
+                continue
+            assert conn.msgtype == Compressed.__msgtype__
+            m = TS.deserialize_ros1(raw, conn.msgtype)
+            cam.append((m.header.stamp.sec * 10**9 + m.header.stamp.nanosec, t_ns, m.format, bytes(m.data)))
+    return cam, other
+
+
+def test_png_compressed_becomes_jpeg_with_stamps_and_other_messages_unchanged(tmp_path):
+    import cv2
+    sent = _compressed_bag(tmp_path / "full.bag")
+    info = shrink_rosbag(tmp_path / "full.bag", tmp_path / "lite.bag", codec="jpeg", jpeg_quality=90)
+    cam, other = _read_compressed(tmp_path / "lite.bag")
+    src_cam, src_other = _read_compressed(tmp_path / "full.bag")
+    assert other == src_other and [c[:2] for c in cam] == [c[:2] for c in src_cam] and len(cam) == 80
+    for ns, _, fmt, data in cam:
+        assert fmt == "mono8; jpeg compressed " and data[:3] == b"\xff\xd8\xff"
+        source = cv2.imdecode(np.frombuffer(sent[ns], np.uint8), cv2.IMREAD_UNCHANGED)
+        want = cv2.imencode(".jpg", source, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
+        assert data == want                      # the JPEG of the source's pixels, nothing else
+    assert info["topics"][CAM] == {"rate_hz": None, "frames_in": 80, "frames_kept": 80,
+                                   "stored": "png", "written": "jpeg"}
+
+
+@pytest.mark.parametrize("codec", ["raw", "png"])
+def test_compressed_bytes_are_kept_inside_a_window(codec, tmp_path):
+    """The lossless control: a window on a PNG bag keeps each kept frame's payload."""
+    sent = _compressed_bag(tmp_path / "full.bag")
+    w = (T0 / 1e9 + 10.0, T0 / 1e9 + 12.0)
+    info = shrink_rosbag(tmp_path / "full.bag", tmp_path / "cut.bag", window=w, codec=codec)
+    cam, other = _read_compressed(tmp_path / "cut.bag")
+    assert other == _read_compressed(tmp_path / "full.bag")[1]
+    assert [c[0] for c in cam] == [ns for ns in sorted(sent) if w[0] <= ns / 1e9 <= w[1]] and 20 <= len(cam) <= 21
+    assert all(data == sent[ns] and fmt == "png" for ns, _, fmt, data in cam)
+    assert info["topics"][CAM]["stored"] == "png" and info["topics"][CAM]["written"] == "copied"
+
+
+def test_jpeg_compressed_keeps_its_bytes_with_raw_and_is_never_encoded_again(tmp_path):
+    sent = _compressed_bag(tmp_path / "full.bag", ext=".jpg")
+    w = (T0 / 1e9 + 10.0, T0 / 1e9 + 12.0)
+    for codec in ("jpeg", "png"):
+        with pytest.raises(ValueError, match="not encoded again"):
+            shrink_rosbag(tmp_path / "full.bag", tmp_path / f"{codec}.bag", window=w, codec=codec)
+        assert not list(tmp_path.glob(f"{codec}.bag*"))          # refused before anything is written
+    info = shrink_rosbag(tmp_path / "full.bag", tmp_path / "cut.bag", window=w)
+    cam, _ = _read_compressed(tmp_path / "cut.bag")
+    assert cam and all(data == sent[ns] and fmt == "jpeg" for ns, _, fmt, data in cam)
+    assert info["topics"][CAM]["stored"] == "jpeg" and info["topics"][CAM]["written"] == "copied"
+
+
+@pytest.mark.parametrize("pixels", [np.full((16, 24), 300, np.uint16), np.full((16, 24, 3), 7, np.uint8)],
+                         ids=["16-bit", "colour"])
+def test_only_8_bit_grey_png_is_written_as_jpeg(pixels, tmp_path):
+    _compressed_bag(tmp_path / "full.bag", pixels=pixels)
+    with pytest.raises(ValueError, match="only 8-bit grey PNG"):
+        shrink_rosbag(tmp_path / "full.bag", tmp_path / "lite.bag", codec="jpeg")
+    assert not list(tmp_path.glob("lite.bag*"))
+
+
+def test_window_auto_is_refused_when_a_camera_does_not_cover_it(tmp_path):
+    """The window comes from the IMU alone; a camera that stops inside it would give a short lite bag."""
+    _compressed_bag(tmp_path / "full.bag", stamps_s=np.arange(8.0, 12.0, 0.1))     # busy IMU part is 10-14 s
+    with pytest.raises(ValueError, match="has no images over all of it"):
+        shrink_rosbag(tmp_path / "full.bag", tmp_path / "lite.bag", window="auto", segment_length=SEGMENT)
+    assert not list(tmp_path.glob("lite.bag*"))
+    _compressed_bag(tmp_path / "covered.bag")
+    info = shrink_rosbag(tmp_path / "covered.bag", tmp_path / "ok.bag", window="auto", segment_length=SEGMENT,
+                         codec="jpeg")
+    assert info["topics"][CAM]["frames_kept"] in (40, 41)
+
+
+def test_bag_without_images_is_refused_when_an_image_option_is_given(tmp_path):
+    with Writer(tmp_path / "imu.bag") as w:
+        imu = w.add_connection(IMU, Imu.__msgtype__, typestore=TS)
+        w.write(imu, T0, TS.serialize_ros1(_imu(T0, 0), Imu.__msgtype__))
+    with pytest.raises(ValueError, match="no sensor_msgs/Image or CompressedImage topic"):
+        shrink_rosbag(tmp_path / "imu.bag", tmp_path / "lite.bag", codec="jpeg")

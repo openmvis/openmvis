@@ -37,6 +37,18 @@ def _compute_cache_key(source_path: str, board_config: dict) -> str:
     return hashlib.md5(key_str.encode()).hexdigest()[:12]
 
 
+def run_capture(out_dir) -> Path:
+    """The capture a run folder's result is attached to: ``detections.mvisdb``, or
+    ``detections_plain.mvisdb`` when that one was written last (a camera-only two-pass
+    run that ended on its plain pass, see fisheye_edge.two_pass).
+    shortcut: picks by file mtime; a folder copied without keeping mtimes can pick the
+    wrong one when both files exist."""
+    out = Path(out_dir)
+    found = [p for p in (out / "detections.mvisdb", out / "detections_plain.mvisdb")
+             if p.exists()]
+    return max(found, key=lambda p: p.stat().st_mtime_ns) if found else out / "detections.mvisdb"
+
+
 def legacy_json_frames(cache_path) -> dict:
     """Read-only: ``{camera_id: [FrameObservations]}`` from a legacy ``detections.json``
     without checking its cache key. A missing file gives {}; an unreadable one logs a

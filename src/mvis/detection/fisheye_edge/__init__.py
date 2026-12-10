@@ -30,4 +30,5 @@ camera model, so the round trip is exact. Configured under `board.detection.edge
 * `config`: defaults, the `l2pro` preset, per-camera resolution, the cache-key signature
 * `detector`: the per-frame pipeline for one camera
 * `runtime`: the state an AprilTagBoard carries (resolved cameras, per-process detectors)
+* `two_pass`: camera-only runs: plain pass, solve, edge pass from the solved models
 """

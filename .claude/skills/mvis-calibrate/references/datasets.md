@@ -43,7 +43,7 @@ toolbox. The three entries are in [release.md](release.md) and on
 ## A smaller copy of a bag
 
 `mvis datasets shrink` writes a smaller ROS1 bag from a full one. Only the
-`sensor_msgs/Image` topics change; every other message (all IMU samples of the
+image topics (`sensor_msgs/Image` and `sensor_msgs/CompressedImage`) change; every other message (all IMU samples of the
 whole recording) is copied byte for byte with its record time, so the motion
 window MVIS picks is the same on the small bag.
 
@@ -77,6 +77,10 @@ mvis datasets shrink --in april_01.bag --out april_01_lite.bag \
 - `--codec raw` (default) keeps the image bytes, which every tool reads. `png`
   is lossless and `jpeg` lossy; both write `sensor_msgs/CompressedImage` on the
   same topic name, which MVIS reads but other tools may not.
+- A bag that already holds `CompressedImage` frames: `raw` keeps their bytes
+  (window and rate only); `jpeg` re-encodes 8-bit grey PNG frames; frames that
+  are already JPEG are not encoded again, use `raw` for them. `--window auto`
+  stops if a camera has no images over all of the window.
 - The output is never overwritten. It is written as `<out>.partial` and gets
   its name when complete, so an interrupted run leaves no `<out>`; after a
   kill, delete the `.partial` file. A window that holds no image is an error.

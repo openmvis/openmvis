@@ -119,6 +119,11 @@ writes a smaller copy of a ROS1 bag: fewer (or PNG/JPEG) images, every other
 message unchanged. The options are in the skill's
 [datasets.md](../.claude/skills/mvis-calibrate/references/datasets.md).
 
+`mvis datasets convert --mcap --in LITE.bag [--out LITE.mcap]` writes the ROS 2 copy of a
+ROS1 bag as one `.mcap` file (no `metadata.yaml`; ROS 2 Humble needs
+`ros-humble-rosbag2-storage-mcap`), checks every message against the bag and writes
+`LITE.mcap.json` beside it (SHA-256 of both files, messages per topic).
+
 Licence: VI-Rig (`virig-*`) data are CC BY 4.0, commercial use included;
 downloads need no account. Cite Calibench-VI, the MVIS paper and the OpenMVIS
 project; the entries are in the skill's

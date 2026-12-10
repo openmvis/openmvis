@@ -17,12 +17,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """ROS1 bag → a smaller ROS1 bag for calibration: fewer and/or compressed images, all else kept.
 
-Only ``sensor_msgs/Image`` topics change: frames outside a time window are dropped, the rest
-can be thinned to a rate cap and re-encoded as PNG or JPEG ``sensor_msgs/CompressedImage`` on
-the same topic name. Every other message is copied byte for byte over the whole recording with
-its record time and connection header, so the motion window MVIS picks from the IMU data
-(``io.segment_select``) is the same on the small bag. Kept images keep their header stamp and
-record time; with codec ``raw`` their bytes are copied unchanged.
+Only image topics change (``sensor_msgs/Image`` and ``sensor_msgs/CompressedImage``): frames
+outside a time window are dropped, the rest can be thinned to a rate cap and re-encoded as PNG or
+JPEG ``sensor_msgs/CompressedImage`` on the same topic name. Every other message is copied byte
+for byte over the whole recording with its record time and connection header, so the motion
+window MVIS picks from the IMU data (``io.segment_select``) is the same on the small bag. Kept
+images keep their header stamp and record time; with codec ``raw`` their bytes are copied
+unchanged.
+
+A topic that already holds compressed images: codec ``raw`` keeps its bytes (window and rate
+only); codec ``jpeg`` re-encodes 8-bit grey PNG frames; codec ``png`` keeps PNG bytes. Frames
+that are already JPEG are never encoded again (a second lossy pass): use codec ``raw`` for them.
 
 Thinning follows the cam-IMU solver (``pipeline_cam_imu._decimate``): keep a frame once it is
 at least 0.75/hz after the last kept one, starting at the first frame inside the window. Each
@@ -123,13 +128,20 @@ def _select(stamps, caps, window, margin):
 
 
 def _encode(T, msg, codec, jpeg_quality, png_level):
-    """A raw mono Image as a serialized CompressedImage with the same header."""
+    """A raw mono or 8-bit colour Image as a serialized CompressedImage with the same header.
+    Colour stays colour (stored in BGR channel order, as image_transport does)."""
     import cv2
-    depth = {"mono8": np.uint8, "mono16": np.uint16}.get(msg.encoding)
+    colour = msg.encoding in ("bgr8", "rgb8")
+    depth = np.uint8 if colour else {"mono8": np.uint8, "mono16": np.uint16}.get(msg.encoding)
     if depth is None or (depth is np.uint16 and (codec == "jpeg" or msg.is_bigendian)):
         raise ValueError(f"cannot write {msg.encoding} images as {codec}; use --codec raw")
     rows = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
-    image = np.ascontiguousarray(rows[:, :msg.width * depth().itemsize]).view(depth)
+    if colour:
+        image = np.ascontiguousarray(rows[:, :msg.width * 3]).reshape(msg.height, msg.width, 3)
+        if msg.encoding == "rgb8":
+            image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    else:
+        image = np.ascontiguousarray(rows[:, :msg.width * depth().itemsize]).view(depth)
     ext, flags = (".png", [cv2.IMWRITE_PNG_COMPRESSION, int(png_level)]) if codec == "png" else \
         (".jpg", [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
     ok, data = cv2.imencode(ext, image, flags)
@@ -138,7 +150,56 @@ def _encode(T, msg, codec, jpeg_quality, png_level):
     Compressed = T.TYPESTORE.types[COMPRESSED]
     # the image_transport form of `format`
     return T.TYPESTORE.serialize_ros1(Compressed(
-        header=msg.header, format=f"{msg.encoding}; {codec} compressed ", data=data.reshape(-1)), COMPRESSED)
+        header=msg.header, format=f"{msg.encoding}; {codec} compressed " + ("bgr8" if colour else ""),
+        data=data.reshape(-1)), COMPRESSED)
+
+
+def _stored(data) -> str | None:
+    """Which codec a CompressedImage payload holds, from its first bytes: "png", "jpeg" or None."""
+    head = bytes(data[:8])
+    return "png" if head == b"\x89PNG\r\n\x1a\n" else "jpeg" if head[:3] == b"\xff\xd8\xff" else None
+
+
+def _grey8(topic, data, codec):
+    """The decoded 8-bit grey image of a PNG payload that `codec` re-encodes; None when the bytes
+    are kept (codec png). Raises for what is not re-encoded: JPEG, unknown, colour or 16-bit."""
+    import cv2
+    stored = _stored(data)
+    if stored != "png":
+        raise ValueError(f"{topic} holds {stored or 'unknown'} compressed images; they are not "
+                         f"encoded again (a second lossy pass). Use --codec raw to keep their bytes")
+    if codec == "png":
+        return None
+    image = cv2.imdecode(np.asarray(data, np.uint8), cv2.IMREAD_UNCHANGED)
+    if image is None or image.ndim != 2 or image.dtype != np.uint8:
+        raise ValueError(f"{topic}: only 8-bit grey PNG frames are written as jpeg, got "
+                         f"{'an unreadable frame' if image is None else f'{image.dtype} {image.shape}'}")
+    return image
+
+
+def _reencode(T, raw, topic, codec, jpeg_quality):
+    """A PNG CompressedImage as a JPEG one with the same header; PNG stays as it is."""
+    import cv2
+    msg = T.TYPESTORE.deserialize_ros1(raw, COMPRESSED)
+    image = _grey8(topic, msg.data, codec)                 # every frame, not only the first
+    if image is None:
+        return raw
+    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
+    if not ok:
+        raise ValueError("jpeg encoding failed")
+    Compressed = T.TYPESTORE.types[COMPRESSED]
+    return T.TYPESTORE.serialize_ros1(Compressed(
+        header=msg.header, format="mono8; jpeg compressed ", data=data.reshape(-1)), COMPRESSED)
+
+
+def _covers(stamps, window):
+    """Topics whose images do not reach both ends of the window (two frame periods of slack)."""
+    short = []
+    for topic, t in stamps.items():
+        slack = 2 * float(np.median(np.diff(t))) if len(t) > 1 else 0.0
+        if not len(t) or t[0] > window[0] + slack or t[-1] < window[1] - slack:
+            short.append(topic)
+    return short
 
 
 def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: float = 0.0,
@@ -178,14 +239,17 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
             raise ValueError(f"window {window} is empty: give T0 < T1 in absolute seconds")
 
     with T.Reader(src) as reader:
-        image_conns = [c for c in reader.connections if c.msgtype == IMAGE]
+        image_conns = [c for c in reader.connections if c.msgtype in (IMAGE, COMPRESSED)]
         topics = list(dict.fromkeys(c.topic for c in image_conns))
         if set(topic_rates) - set(topics):
-            raise ValueError(f"no sensor_msgs/Image topic {sorted(set(topic_rates) - set(topics))} "
+            raise ValueError(f"no image topic {sorted(set(topic_rates) - set(topics))} "
                              f"in {src}; image topics: {topics}")
+        if not topics and (window is not None or rate or codec != "raw"):
+            raise ValueError(f"{src} has no sensor_msgs/Image or CompressedImage topic to change")
         caps = {t: topic_rates.get(t, rate) for t in topics}
         imu_topics = None
-        if window == "auto":
+        auto = window == "auto"
+        if auto:
             imu_topics = sorted({c.topic for c in reader.connections if c.msgtype == IMU})
             window = select_motion_window(read_imu_only(src, imu_topics), segment_length)
             if window is None:
@@ -195,12 +259,22 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
         # pass 1: header stamps of every image, each frame named by (connection, count on it)
         frames = {t: [] for t in topics}
         count = dict.fromkeys((c.id for c in image_conns), 0)
+        stored = {}                      # topic -> what its first frame holds
         for conn, t_ns, raw in reader.messages(connections=image_conns):
+            if conn.topic not in stored:
+                msg = T.TYPESTORE.deserialize_ros1(raw, conn.msgtype)
+                stored[conn.topic] = f"raw {msg.encoding}" if conn.msgtype == IMAGE else _stored(msg.data)
+                if conn.msgtype == COMPRESSED and codec != "raw":
+                    _grey8(conn.topic, msg.data, codec)             # refuse before anything is written
             frames[conn.topic].append((header_stamp_s(raw, t_ns), conn.id, count[conn.id]))
             count[conn.id] += 1
         for topic in topics:
             frames[topic].sort(key=lambda f: f[0])                  # stable
         stamps = {t: np.array([f[0] for f in frames[t]]) for t in topics}
+        if auto and (short := _covers(stamps, window)):
+            raise ValueError(
+                f"the motion window [{window[0]:.4f}, {window[1]:.4f}] s is picked from the IMU data, and "
+                f"{short} has no images over all of it; give --window T0,T1 inside the images")
         masks = _select(stamps, caps, window, margin)
         kept = {f[1:] for t in topics for f, k in zip(frames[t], masks[t]) if k}
         if window is not None and topics and not kept:
@@ -215,9 +289,8 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
         writer = T.Writer(partial)
         writer.open()                    # exclusive create: never replaces a file
         try:
-            copied = image_conns if codec == "raw" else []
-            out = copy_connections(SimpleNamespace(connections=[
-                c for c in reader.connections if c.msgtype != IMAGE or c in copied]), writer)
+            out = copy_connections(SimpleNamespace(connections=[   # raw Image re-encoded: new connection below
+                c for c in reader.connections if c.msgtype != IMAGE or codec == "raw"]), writer)
             for conn in image_conns:
                 if conn.id not in out:   # same topic name, CompressedImage type
                     key = (conn.topic, getattr(conn.ext, "callerid", None), getattr(conn.ext, "latching", None))
@@ -228,16 +301,18 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
             count = dict.fromkeys(count, 0)
             others = 0
             for conn, t_ns, raw in reader.messages():
-                if conn.msgtype != IMAGE:
+                if conn.msgtype not in (IMAGE, COMPRESSED):
                     writer.write(out[conn.id], t_ns, raw)
                     others += 1
                     continue
                 name = (conn.id, count[conn.id])
                 count[conn.id] += 1
                 if name in kept:
-                    if codec != "raw":
+                    if codec != "raw" and conn.msgtype == IMAGE:
                         raw = _encode(T, T.TYPESTORE.deserialize_ros1(raw, IMAGE), codec,
                                       jpeg_quality, png_level)
+                    elif codec != "raw":
+                        raw = _reencode(T, raw, conn.topic, codec, jpeg_quality)
                     writer.write(out[conn.id], t_ns, raw)
             writer.close()
             sha256 = compute_sha256(src) if hash_source else None  # before the bag gets its name
@@ -264,8 +339,11 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
         "source": {"name": src.name, "size_bytes": src.stat().st_size, "sha256": sha256},
         "window": None if window is None else list(window), "margin": float(margin),
         "codec": codec,
+        # stored: what the source topic holds; written: "copied" (bytes unchanged) or the new codec
         "topics": {t: {"rate_hz": caps[t], "frames_in": len(frames[t]),
-                       "frames_kept": int(masks[t].sum())} for t in topics},
+                       "frames_kept": int(masks[t].sum()), "stored": stored.get(t),
+                       "written": "copied" if codec == "raw" or stored.get(t) == codec else codec}
+                   for t in topics},
         "other_messages": others,
         "output": {"name": dst.name, "size_bytes": dst.stat().st_size},
     }

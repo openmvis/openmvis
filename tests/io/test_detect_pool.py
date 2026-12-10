@@ -258,3 +258,39 @@ def test_edge_probe_empty_camera_message(mav0, tmp_path):
     with pytest.raises(ValueError, match="no frames in cam1"):
         _load(str(empty), AprilTagBoard(**BOARD, edge_views=blk, workers=2),
               cache_dir=str(tmp_path / "c"))
+
+
+def _synth_model():
+    from tests.detection.fisheye_edge.synth import lens
+    f, cx, cy = lens(W, H)
+    return {"type": "kb4", "params": [f, f, cx, cy, 0, 0, 0, 0]}
+
+
+def test_cam_imu_edge_models_count_as_calibrated(mav0):
+    """camera_input.path models are solved: board_fit auto resolves on; false stays off."""
+    for bf, on in (("auto", True), (False, False)):
+        board = AprilTagBoard(**BOARD, edge_views={"enabled": True, "defaults": {
+            "views": {"theta_max_deg": 100.0}, "choose": {"board_fit": bf}}})
+        L._prepare_edge_euroc(board, mav0, ["cam0", "cam1"], [_synth_model()] * 2)
+        assert [board.edge_views.cams[c].choose.board_fit for c in (0, 1)] == [on, on]
+
+
+def test_camera_only_edge_pass_models(mav0, tmp_path):
+    """DetectionPipeline(edge_models): only the cameras named get edge views, from the given
+    (solved) model with board_fit auto on and no initial_intrinsics; None = the camera's
+    explicit model, uncalibrated."""
+    from mvis.core.config import CameraConfig
+    from mvis.io.detection_pipeline import DetectionPipeline
+    cams = [CameraConfig(camera_id=c, source_type="images", source_path=f"{mav0}/cam{c}/data",
+                         distortion_model="kb4") for c in (0, 1)]
+    plain_fp = board_fingerprint(AprilTagBoard(**BOARD))
+    board = AprilTagBoard(**BOARD, edge_views={"enabled": True,
+                                               "defaults": {"views": {"theta_max_deg": 100.0}}})
+    DetectionPipeline(board, edge_models={0: _synth_model()})._prepare_edge_views(_Loader(cams))
+    ev = board.edge_views
+    assert set(ev.cams) == {0} and ev.camera(0).choose.board_fit and ev.camera(1) is None
+    assert board_fingerprint(board) != plain_fp
+    explicit = AprilTagBoard(**BOARD, edge_views=edge_block(W, H))
+    DetectionPipeline(explicit, edge_models={0: None})._prepare_edge_views(_Loader(cams))
+    assert set(explicit.edge_views.cams) == {0}
+    assert not explicit.edge_views.camera(0).choose.board_fit

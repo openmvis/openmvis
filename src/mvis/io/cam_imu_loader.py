@@ -199,7 +199,7 @@ def _prepare_edge_euroc(board, mav0_dir, cam_subdirs, init_models):
         if g0 is None:
             raise ValueError(f"unreadable image: {rows[0][1]}")
         probes.append(CameraProbe(cs, g0.shape[1], g0.shape[0]))
-    board.prepare_edge_views(probes, init_models)
+    board.prepare_edge_views(probes, init_models, calibrated=True)   # camera_input.path
 
 
 def _prepare_edge_ros1(board, bag_path, cam_topics, init_models):
@@ -230,7 +230,7 @@ def _prepare_edge_ros1(board, bag_path, cam_topics, init_models):
             raise ValueError(f"no images on topic {tp} in {bag_path}")
         h, w = first[tp][0].shape[:2]
         probes.append(CameraProbe(tp, w, h))
-    board.prepare_edge_views(probes, init_models)
+    board.prepare_edge_views(probes, init_models, calibrated=True)   # camera_input.path
 
 
 def _detect_euroc_pool(board, workers, mav0_dir, cam_subdirs, lo, hi, min_obs, thumb_dir):

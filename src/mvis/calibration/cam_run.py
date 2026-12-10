@@ -22,7 +22,9 @@ camera-only regression rows (``cam_stats.build_command`` runs
 ``run_cam(config, ...)`` loads the config, detects (with the detection cache in the
 output folder), solves with CalibrationPipeline and writes ``<dataset>_<collection>``
 ``_calib.yaml``, ``_full.yaml``, ``.log`` and ``.html`` into the output folder, plus the
-run attached to ``detections.mvisdb``. The output folder is cleared first, except the
+run attached to the capture of the final detection pass (``detections.mvisdb``, or
+``detections_plain.mvisdb`` when a camera-only two-pass run ends on its plain pass, see
+``detection.fisheye_edge.two_pass``). The output folder is cleared first, except the
 detection caches, thumbnails and logs.
 
 ``mvis cam`` / ``mvis run`` (mode: cam) run ``run_cam`` too, with
@@ -56,7 +58,9 @@ logger = logging.getLogger("ablation")
 # only when it carries this marker, a detection cache, or nothing but MVIS
 # outputs (see clean_output_dir).
 OUTPUT_MARKER = ".mvis_output"
-_CACHE_NAMES = frozenset({"detections.json", "detections.mvisdb"})
+# detections_plain.*: the plain pass of a camera-only two-pass run (fisheye_edge.two_pass)
+_CACHE_NAMES = frozenset({"detections.json", "detections.mvisdb",
+                          "detections_plain.json", "detections_plain.mvisdb"})
 _PRESERVE_NAMES = _CACHE_NAMES | {"thumbnails", OUTPUT_MARKER}
 
 
@@ -128,7 +132,8 @@ def _is_mvis_output(item: Path, run_id: str | None) -> bool:
         return True
     if item.is_dir() or not run_id:
         return False
-    if item.name.startswith("detections.mvisdb.export_check_"):
+    if item.name.startswith(("detections.mvisdb.export_check_",
+                             "detections_plain.mvisdb.export_check_")):
         return True
     return item.name.startswith(run_id) and item.name.endswith(_RUN_OUTPUT_SUFFIXES)
 
@@ -436,7 +441,6 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
     # detection caches); refuses any other existing folder, never rmtree's it.
     mark_output = clean_output_dir(output_base, run_id)
 
-    cache_path = f"{output_base}/detections.json"
     Path(output_base).mkdir(parents=True, exist_ok=True)
     if mark_output:     # never claim the working / home directory
         (Path(output_base) / OUTPUT_MARKER).write_text(
@@ -465,56 +469,15 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
     # On cache hit, no images are loaded at all.
     # All subsampling (target_hz, diversity) happens post-detection.
     from mvis.io.detection_pipeline import DetectionPipeline
+    from mvis.detection.fisheye_edge import two_pass
+    from mvis.detection.fisheye_edge.runtime import camera_name
 
-    thumb_dir = Path(cache_path).parent / "thumbnails" if cache_path else None
+    thumb_dir = Path(output_base) / "thumbnails"
     store_dir = getattr(getattr(config, "input", None), "cache_dir", None)
     stream_store = None
     if store_dir:
         from mvis.io.stream_store import StreamDetectionStore
         stream_store = StreamDetectionStore(store_dir)
-    det_pipeline = DetectionPipeline(
-        board, thumb_dir=thumb_dir, cache_path=cache_path,
-        stream_store=stream_store)
-
-    logger.info("Loading + detecting...")
-    det_result = det_pipeline.run_streaming(
-        loader, cam_names=cam_names, cache_key=loader.cache_key,
-        ref_cam=ref_cam, enable_td=enable_td,
-        target_hz=per_cam_hz)
-
-    all_frames = det_result.all_frames
-    image_sizes = det_result.image_sizes
-    detection_histories = det_result.detection_histories
-    detection_db = det_result.db          # carrier (2c-3); may be None
-    # Filter None entries for report compatibility
-    all_detection_images = {
-        cid: [img for img in imgs if img is not None]
-        for cid, imgs in det_result.detection_images.items()
-    }
-
-    import gc
-    gc.collect()
-
-    # Step 3: Log memory usage
-    try:
-        import psutil
-        mem_mb = psutil.Process().memory_info().rss / 1024 / 1024
-        logger.info(f"Memory after loading: {mem_mb:.0f} MB")
-    except ImportError:
-        pass
-
-    # Log video info
-    for cid in camera_ids:
-        n = len(all_frames.get(cid, []))
-        if n > 0:
-            ts = [f.timestamp for f in all_frames[cid]]
-            dur = ts[-1] - ts[0] if len(ts) > 1 else 0
-            hz = (n - 1) / dur if dur > 0 else 0
-            logger.info(f"  {cam_names[cid]}: {n} frames, {dur:.1f}s, {hz:.1f}Hz effective")
-
-    logger.info("=" * 60)
-    logger.info(f"Calibration: {run_id} — ref={cam_names[ref_cam]} (cam{ref_cam})")
-    logger.info("=" * 60)
 
     # Resolve options: CLI flag overrides the config value (camera-only canonical).
     corner_mode = corner_subsample or getattr(config, "corner_subsample", "two_anti")
@@ -525,19 +488,56 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
     do_rerun_viz = rerun_viz or getattr(config, "rerun_visualization", False)
     appendix_max_frames = getattr(getattr(config, "report", None), "appendix_max_frames", 0)
 
-    result, elapsed, extras = run_calibration_with_ref(
-        all_frames, image_sizes, detection_histories, board, ref_cam,
-        cam_names, dist_models, max_init_frames=config.optimizer.max_init_frames,
-        enable_rs=not no_rs, enable_td=enable_td,
-        rerun_outliers=do_rerun_outliers,
-        corner_subsample=corner_mode,
-        target_hz=per_cam_hz,
-        camera_configs=config.cameras,
-        rerun_viz=do_rerun_viz,
-        detection_images=all_detection_images,
-        init_frame_selection=config.optimizer.init_frame_selection,
-        calib_config=config,
-        detection_db=detection_db)
+    def detect(b, cache_name, edge_models):
+        logger.info("Loading + detecting...")
+        det = DetectionPipeline(b, thumb_dir=thumb_dir, cache_path=f"{output_base}/{cache_name}",
+                                stream_store=stream_store, edge_models=edge_models
+                                ).run_streaming(loader, cam_names=cam_names,
+                                                cache_key=loader.cache_key, ref_cam=ref_cam,
+                                                enable_td=enable_td, target_hz=per_cam_hz)
+        # Filter None entries for report compatibility
+        det.detection_images = {cid: [img for img in imgs if img is not None]
+                                for cid, imgs in det.detection_images.items()}
+        import gc
+        gc.collect()
+        try:
+            import psutil
+            mem_mb = psutil.Process().memory_info().rss / 1024 / 1024
+            logger.info(f"Memory after loading: {mem_mb:.0f} MB")
+        except ImportError:
+            pass
+        for cid in camera_ids:
+            n = len(det.all_frames.get(cid, []))
+            if n > 0:
+                ts = [f.timestamp for f in det.all_frames[cid]]
+                dur = ts[-1] - ts[0] if len(ts) > 1 else 0
+                hz = (n - 1) / dur if dur > 0 else 0
+                logger.info(f"  {cam_names[cid]}: {n} frames, {dur:.1f}s, {hz:.1f}Hz effective")
+        return det
+
+    def solve(det, b):
+        logger.info("=" * 60)
+        logger.info(f"Calibration: {run_id} — ref={cam_names[ref_cam]} (cam{ref_cam})")
+        logger.info("=" * 60)
+        return run_calibration_with_ref(
+            det.all_frames, det.image_sizes, det.detection_histories, b, ref_cam,
+            cam_names, dist_models, max_init_frames=config.optimizer.max_init_frames,
+            enable_rs=not no_rs, enable_td=enable_td,
+            rerun_outliers=do_rerun_outliers,
+            corner_subsample=corner_mode,
+            target_hz=per_cam_hz,
+            camera_configs=config.cameras,
+            rerun_viz=do_rerun_viz,     # two-pass with an edge pass: the viewer opens twice
+            detection_images=det.detection_images,
+            init_frame_selection=config.optimizer.init_frame_selection,
+            calib_config=config,
+            detection_db=det.db)
+
+    det_result, (result, elapsed, extras), cache_name = two_pass.detect_and_solve(
+        board, config.board, detect, solve,
+        topics={c.camera_id: camera_name(c) for c in config.cameras})
+    all_frames = det_result.all_frames
+    all_detection_images = det_result.detection_images
 
     if result is None:
         logger.error(f"Calibration failed for {run_id}")
@@ -585,7 +585,7 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
     # Attach this run + its estimates to the capture .mvisdb the
     # detection cache wrote, so reports can read load(path, run_id).
     # Additive: a failure here must never break the YAML/HTML outputs.
-    mvisdb_path = Path(out_dir) / "detections.mvisdb"
+    mvisdb_path = Path(out_dir) / Path(cache_name).with_suffix(".mvisdb")
     if mvisdb_path.exists():
         try:
             from mvis.mvisdb.estimates import estimates_from_calibration_result

@@ -37,6 +37,8 @@ board:
       enabled: true
       defaults:
         model: {source: init}      # each camera's own initial model from camera_input.path
+        # choose.board_fit: auto (default) is on here: camera_input.path models are solved.
+        # two_pass (camera-only plain + edge pass) does not apply to cam-IMU.
         # everything else auto: native LITs from the image size, rings from the lens FOV,
         # view focal = local fisheye resolution, gate = max(0.5 x view, 600 px)
       runtime:
