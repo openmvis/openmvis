@@ -230,6 +230,11 @@ class OutputWriter:
         if lm_rescue:
             data["lm_rescue"] = lm_rescue
 
+        # The edge-view pass was solved and not used, with the reason.
+        dropped = getattr(result, "edge_pass_dropped", None)
+        if dropped:
+            data["edge_pass_dropped"] = dropped
+
         # Unusable joint solve (calibration.rig_links); `mvis verdict` grades the result RED.
         joint_solve = getattr(result, "joint_solve", None)
         if joint_solve:

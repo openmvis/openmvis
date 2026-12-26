@@ -3,6 +3,22 @@
 All notable changes to MVIS are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases may change the config schema.
 
+## [Unreleased]
+
+## [0.5.1] — 2026-12-26
+
+One fix for camera-only runs with fisheye edge views, on by default since 0.5.0 for lenses over 140 deg. **Results can
+differ from 0.5.0** for those runs, mostly on lenses over 200 deg with the `eucm` model.
+
+### Fixed
+
+- **Camera-only edge views no longer replace a good result with a stuck one.** The edge pass was solved from a rough
+  first lens, not from the one the plain pass had just found, and on very wide lenses the optimizer could give up
+  without a single step. The poor result was kept, with exit code 0 (Insta360 X6, eucm: 0.39 px plain, 7.33 px returned).
+  The edge pass now starts from the plain pass's lens (kb4, equidistant, ucm and eucm; double_sphere and omni_radtan
+  keep their start from a kb4 fit). The plain result is kept when the edge-pass solve is stuck, breaks the joint solve,
+  loses a camera or fits clearly worse; the log warns, and the full YAML has the reason as `edge_pass_dropped`.
+
 ## [0.5.0] — 2026-12-25
 
 Changes since 0.4.4 (0.4.5 was prepared but not released; its changes are here). Fisheye edge views now come on by

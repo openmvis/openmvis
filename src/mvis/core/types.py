@@ -173,6 +173,9 @@ class CalibrationResult:
     # The LM rescue report of the solve that made this result (calibration.lm_rescue): None unless LM
     # stopped stuck or out of iterations far from its minimum; `failed` = still stuck after the rescue.
     lm_rescue: Optional[dict] = None
+    # Why a camera-only run kept its plain pass although a camera took the edge-view pass
+    # (fisheye_edge.two_pass.edge_pass_worse); None = nothing was dropped.
+    edge_pass_dropped: Optional[str] = None
     # {failed, cameras, reasons} when the joint multi-camera solve is not usable
     # (calibration.rig_links.joint_solve_report); None = usable, or a single camera.
     joint_solve: Optional[dict] = None

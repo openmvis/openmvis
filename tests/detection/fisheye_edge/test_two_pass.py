@@ -86,7 +86,12 @@ def _board_cfg(edge_views):
                        detection=DetectionConfig(edge_views=edge_views))
 
 
-def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("kb4", "kb4")):
+def _res(cameras, median, **k):
+    return types.SimpleNamespace(cameras=cameras, reprojection_errors=[
+        types.SimpleNamespace(camera_id=c.camera_id, median=median) for c in cameras], **k)
+
+
+def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("kb4", "kb4"), medians=None):
     bc = _board_cfg(edge_views)
     board = board if board is not None else create_board(bc)
     calls = []
@@ -95,10 +100,10 @@ def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("
         calls.append(("detect", b, name, em))
         return _Det(10 if em is None else 12)
 
-    def solve(det, b):
-        calls.append(("solve", b))
+    def solve(det, b, start):
+        calls.append(("solve", b, start))
         edge = calls[-2][3] is not None
-        res = None if fail or (fail_edge and edge) else types.SimpleNamespace(cameras=cameras)
+        res = None if fail or (fail_edge and edge) else _res(cameras, (medians or (0.2, 0.2))[edge])
         return res, 1.0, {}
     out = T.detect_and_solve(board, bc, detect, solve, {0: "/cam0", 1: "/cam1"},
                              log=lambda m: None, models=models)
@@ -180,6 +185,35 @@ def test_failed_edge_solve_keeps_the_plain_pass():
     assert len(det.all_frames_full_rate[0][0].observations) == 10
 
 
+def test_edge_solve_starts_from_the_plain_lens():
+    wide, narrow = _cam(0, "eucm", F200, [0.67, 0.77]), _cam(1, "kb4", 3 * F200)
+    _b, calls, (_d, _r, name) = _run({}, [wide, narrow], models=("eucm", "kb4"))
+    assert [c[2] for c in calls if c[0] == "solve"] == [None, {0: wide}] and name == T.FINAL
+
+
+@pytest.mark.parametrize("medians, kept", [
+    ((0.39, 7.33), T.PLAIN),              # X6 front lens, eucm: the edge solve never left its start
+    ((0.22, 0.24), T.FINAL),              # Hilti, kb4: the rim corners cost a little
+    ((0.10, 0.40), T.FINAL),              # 4x, but under half a pixel more
+    ((14.0, 7.0), T.FINAL),
+    ((0.39, float("nan")), T.PLAIN),
+])
+def test_clearly_worse_edge_pass_is_dropped(medians, kept):
+    _b, _c, (det, res, name) = _run({}, [_cam(0, "kb4", F200)], medians=medians)
+    assert name == kept
+    assert res[0].reprojection_errors[0].median == medians[kept == T.FINAL]
+    assert bool(getattr(res[0], "edge_pass_dropped", None)) == (kept == T.PLAIN)
+    assert len(det.all_frames_full_rate[0][0].observations) == (10 if kept == T.PLAIN else 12)
+
+
+@pytest.mark.parametrize("field", ["lm_rescue", "joint_solve"])
+def test_edge_pass_with_a_new_fault_is_dropped(field):
+    cams = [_cam(0, "kb4", F200)]
+    ok, bad = _res(cams, 0.2), _res(cams, 0.2, **{field: {"failed": True}})
+    assert T.edge_pass_worse(ok, bad) and T.edge_pass_worse(ok, _res([], 0.2))
+    assert T.edge_pass_worse(bad, bad) is None and T.edge_pass_worse(ok, ok) is None
+
+
 def test_narrow_camera_with_explicit_model_still_takes_the_edge_pass():
     ev = {"enabled": True, "cameras": {0: {"model": {"type": "kb4", "params":
                                                      [F200, F200, CX, CY, 0, 0, 0, 0]}}}}
@@ -209,7 +243,7 @@ def test_equidistant_edge_pass_is_solved_without_the_corners_near_90(typ, kept):
         return types.SimpleNamespace(all_frames={0: [frame, empty]}, all_frames_full_rate={0: [frame, empty]},
                                      image_sizes={0: (W, H)})
 
-    def solve(det, b):
+    def solve(det, b, start):
         solved.append([angles[o.point_id] for o in det.all_frames[0][0].observations])
         assert len(det.all_frames[0]) == 2                  # frames stay, only corners go
         return types.SimpleNamespace(cameras=[_cam(0, typ, F200)]), 1.0, {}
@@ -257,3 +291,12 @@ def test_reach_from_plain_pass_corners():
     assert em[0]["reach_deg"] == pytest.approx(83.5, abs=1e-3)
     assert C.resolve(cfg, 0, W, H, em[0]).theta_max_deg == pytest.approx(93.5, abs=1e-3)
     assert "reach_deg" not in T.edge_models(cams, sizes, "on", cfg, log=log)[0]
+
+
+def test_dropped_edge_pass_is_in_the_full_yaml():
+    from mvis.core.types import CalibrationResult
+    from mvis.io.output_writer import OutputWriter
+    r = CalibrationResult(cameras=[_cam(0, "kb4", F200)])
+    assert "edge_pass_dropped" not in OutputWriter.to_full_dict(r)
+    r.edge_pass_dropped = "cam 0 median error 0.39 -> 7.33 px"
+    assert OutputWriter.to_full_dict(r)["edge_pass_dropped"] == r.edge_pass_dropped

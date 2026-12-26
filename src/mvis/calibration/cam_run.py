@@ -36,6 +36,7 @@ Usage:
 """
 
 import argparse
+import dataclasses
 import logging
 import os
 import sys
@@ -46,6 +47,7 @@ import cv2
 import gtsam
 
 from mvis.detection.board_factory import create_board
+from mvis.calibration.omni_schedule import PHASED_MODELS
 from mvis.calibration.pipeline_cam import CalibrationPipeline, PipelineConfig
 from mvis.core.config import CamRunConfig
 from mvis.io.output_writer import OutputWriter
@@ -515,7 +517,14 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
                 logger.info(f"  {cam_names[cid]}: {n} frames, {dur:.1f}s, {hz:.1f}Hz effective")
         return det
 
-    def solve(det, b):
+    def solve(det, b, start):
+        cfg = config
+        if start:       # double_sphere and omni_radtan make their own start, from a kb4 fit
+            cfg = dataclasses.replace(config, input=dataclasses.replace(config.input, cameras=[
+                dataclasses.replace(c, initial_intrinsics=[float(v) for v in start[c.camera_id].intrinsics],
+                                    initial_distortion=[float(v) for v in start[c.camera_id].distortion])
+                if c.camera_id in start and dist_models[c.camera_id] not in PHASED_MODELS else c
+                for c in config.cameras]))
         logger.info("=" * 60)
         logger.info(f"Calibration: {run_id} — ref={cam_names[ref_cam]} (cam{ref_cam})")
         logger.info("=" * 60)
@@ -526,11 +535,11 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
             rerun_outliers=do_rerun_outliers,
             corner_subsample=corner_mode,
             target_hz=per_cam_hz,
-            camera_configs=config.cameras,
+            camera_configs=cfg.cameras,
             rerun_viz=do_rerun_viz,     # two-pass with an edge pass: the viewer opens twice
             detection_images=det.detection_images,
             init_frame_selection=config.optimizer.init_frame_selection,
-            calib_config=config,
+            calib_config=cfg,
             detection_db=det.db)
 
     det_result, (result, elapsed, extras), cache_name = two_pass.detect_and_solve(
