@@ -15,7 +15,7 @@
 #
 # SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
 # SPDX-License-Identifier: GPL-3.0-only
-"""The shaking camera+IMU twin of the dense-knots and vision-IMU factor tests:
+"""The shaking camera+IMU twin of the vision-factor tests:
 closed-form truth trajectory, board, rolling-shutter pixels, exact raw IMU."""
 import numpy as np
 import gtsam
@@ -73,7 +73,7 @@ _HZ = 200.0
 
 
 def _true_body_rates(t):
-    """Body rate and specific force of the test_dense_knots trajectory."""
+    """Body rate and specific force of the shared shaking trajectory."""
     phi = _W0 * t + 0.5 * _ALPHA * t * t
     w = so3_right_jacobian(phi) @ (_W0 + _ALPHA * t)
     R = _truth(t).rotation().matrix()

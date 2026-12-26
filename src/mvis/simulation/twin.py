@@ -468,7 +468,13 @@ def simulate(twin: Twin, seed: int = 0, noise: bool = True, true_t_ga: float | N
 
 def config_for(twin: Twin, **overrides):
     """The solve config of the recording, with `overrides` on top."""
-    return P.CamImuCalibConfig(**{**twin.solve_config, **overrides})
+    from mvis.core.config import drop_removed_solve_keys
+    sc, dropped = drop_removed_solve_keys(twin.solve_config)
+    kh = float(dropped.get("knot_hz") or 0.0)
+    if kh > 0:
+        raise ValueError(f"twin {twin.name!r} was solved with solve.knot_hz={kh:g} (dense pose "
+                         "knots, removed); its solve cannot be redone without them")
+    return P.CamImuCalibConfig(**{**sc, **overrides})
 
 
 def errors(twin: Twin, result, true_t_ga: float | None = None) -> dict:

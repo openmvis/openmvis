@@ -15,8 +15,9 @@
 #
 # SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
 # SPDX-License-Identifier: GPL-3.0-only
-"""G1: one two-phase schedule (omni_schedule.solve_phased) for double_sphere
-and omni_radtan, used by pipeline Stage 2 and `mvis cam`.
+"""G1: one schedule (omni_schedule.solve_phased) for double_sphere and omni_radtan,
+used by pipeline Stage 2 and `mvis cam`. Since 2026-12 it starts from a kb4 fit
+(test_kb4_start.py) and the two phases tested first here are its fallback.
 
 Before G1 pipeline Stage 2 built the omni P2 options by hand from a subset of
 the config and dropped board_heights / board_height_sigma (a board-shape solve
@@ -46,7 +47,8 @@ def _non_default_options():
         lm_lambda_lower=1e-9, lm_lambda_upper=5e3, optimize_intrinsics=False,
         optimize_time_offset=True, dt_prior_sigma=0.25, rs_cameras={3: 0.02},
         fixed_rs_cameras={5: 0.03}, frozen_intrinsics_cameras={6},
-        frozen_xi_cameras={8}, readout_prior_sigma=0.02, readout_sigma=False,
+        frozen_xi_cameras={8}, held_distortion={4: [1, 2]}, readout_prior_sigma=0.02,
+        readout_sigma=False,
         board_heights=True, board_height_sigma=0.002,
         snap_sync_tolerance_s=0.004, verbose=True)
 
@@ -146,7 +148,7 @@ def _spy_solves(monkeypatch):
 
     def spy(self, *a, **k):
         r = real(self, *a, **k)
-        calls.append(SimpleNamespace(options=self.options,
+        calls.append(SimpleNamespace(options=self.options, model=a[4],
                                      frozen=k.get("frozen_distortion", False),
                                      camera_id=k.get("camera_id"), result=r))
         return r
@@ -154,9 +156,9 @@ def _spy_solves(monkeypatch):
     return calls
 
 
-def test_pipeline_stage2_omni_keeps_board_heights_in_phase2(monkeypatch):
-    """A board-shape omni solve estimates the board heights in Stage 2 P2
-    (before G1 the P2 options had board_heights False)."""
+def test_pipeline_stage2_omni_keeps_board_heights(monkeypatch):
+    """A board-shape omni solve estimates the board heights in every Stage 2 solve, the kb4
+    one included (before G1 the last one had board_heights False), and xi is free."""
     from tests.camera.test_omni_p2 import _omni_frames
     from mvis.calibration.pipeline_cam import CalibrationPipeline, PipelineConfig
     board = Chessboard(7, 9, 0.04)
@@ -167,17 +169,16 @@ def test_pipeline_stage2_omni_keeps_board_heights_in_phase2(monkeypatch):
         distortion_models={0: "omni_radtan"}, board_heights=True,
         board_height_sigma=0.002, verbose=False)
     CalibrationPipeline(board, pc).run({0: _omni_frames(board)}, {0: _IMG})
-    p1, p2 = calls[0], calls[1]                     # Stage 2 P1, P2
-    assert (p1.frozen, p2.frozen) == (True, False)
-    assert p2.options.frozen_xi_cameras == {0}
-    assert dataclasses.replace(p2.options, frozen_xi_cameras=None) == p1.options
-    assert p2.options.board_heights and p2.options.board_height_sigma == 0.002
-    assert p2.result.board_heights is not None
+    assert [c.model for c in calls] == ["kb4", "omni_radtan"]
+    for c in calls:
+        assert not c.frozen and not c.options.frozen_xi_cameras
+        assert c.options.board_heights and c.options.board_height_sigma == 0.002
+        assert c.result.board_heights is not None
 
 
 def test_cli_single_camera_ds_uses_the_schedule(monkeypatch):
-    """`mvis cam` on one double_sphere camera runs P1 (distortion frozen) then
-    P2 (free) on the same options, keeps the camera id, and fits."""
+    """`mvis calibrate` on one double_sphere camera runs kb4, then double_sphere, on the same
+    options, keeps the camera id, and fits."""
     import mvis.cli.main as cli
     board = Chessboard(7, 9, 0.04)
     frames = _ds_frames(board, _DS_CAL)
@@ -201,7 +202,8 @@ def test_cli_single_camera_ds_uses_the_schedule(monkeypatch):
             huber_threshold=1.345, absolute_error_tol=1e-8, relative_error_tol=1e-5,
             optimize_board_points=True))
     cli.calibrate(cfg)
-    assert [(c.frozen, c.camera_id) for c in calls] == [(True, 4), (False, 4)]
+    assert [(c.model, c.frozen, c.camera_id) for c in calls] == [
+        ("kb4", False, 4), ("double_sphere", False, 4)]
     assert calls[0].options is calls[1].options and calls[1].options.board_heights
     r = out["r"]
     assert r is calls[1].result and r.cameras[0].camera_id == 4

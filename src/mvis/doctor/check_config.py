@@ -275,6 +275,25 @@ def _check_charuco(bc) -> list:
     return out
 
 
+def _check_dotboard(bc) -> list:
+    """Dot board block (OpenCV asymmetric circles grid): odd rows, sizes in metres."""
+    out = []
+    if bc.rows < 3 or bc.cols < 3 or bc.rows % 2 == 0:
+        out.append(Finding("board.dot_layout", "board", "fail",
+                           f"dot board {bc.rows} rows x {bc.cols} dots: needs at least 3 x 3 "
+                           "and an odd row count"))
+    if not 0.002 < bc.square_size < 1.0:
+        out.append(Finding("board.square_size", "board", "fail",
+                           f"square_size {bc.square_size} must be in metres"))
+    if not 0 <= bc.dot_diameter < bc.square_size:
+        out.append(Finding("board.dot_diameter", "board", "fail",
+                           f"dot_diameter {bc.dot_diameter} must be in [0, square_size)"))
+    if not out:
+        out.append(Finding("board.dot_layout", "board", "pass",
+                           f"dot board {bc.rows} rows x {bc.cols} dots = {bc.rows * bc.cols} points"))
+    return out
+
+
 def _check_detection(cfg, mode) -> list:
     """board.detection: large_image_threshold, fast_paths, workers and the fisheye
     edge_views block (keys, preset, models, camera keys against the run's cameras)."""
@@ -309,9 +328,10 @@ def _check_detection(cfg, mode) -> list:
     out = [Finding(fid, "board", status, msg)
            for status, fid, msg in check_detection(cfg.board.detection, cfg.board.board_type,
                                                    topics=topics or None,
-                                                   init_models=init_models)]
+                                                   init_models=init_models,
+                                                   camera_only=mode != "cam-imu")]
     ev = cfg.board.detection.edge_views or {}
-    if ev.get("enabled") and not any(f.status == "fail" for f in out):
+    if ev.get("enabled") is True and not any(f.status == "fail" for f in out):
         out.append(Finding("board.detection.edge_views", "board", "pass",
                            f"fisheye edge views on (preset {ev.get('preset') or 'none'}); "
                            "the run logs each camera's resolved layout"))
@@ -349,6 +369,8 @@ def check_config(path: str) -> list:
     for m in h.msgs:
         if "unknown key" in m:
             out.append(Finding("config.unknown_key", "config", "fail", m))
+        elif "removed key" in m:
+            out.append(Finding("config.removed_key", "config", "warn", m))
 
     b = raw.get("board") or {}
     if b.get("board_type", "chessboard") == "apriltag":
@@ -369,6 +391,8 @@ def check_config(path: str) -> list:
                                f"tag_size {ts} must be in metres"))
     elif b.get("board_type") == "charuco":
         out += _check_charuco(cfg.board)
+    elif b.get("board_type") == "dotboard":
+        out += _check_dotboard(cfg.board)
     out += _check_detection(cfg, mode)
 
     if mode == "cam-imu":

@@ -55,7 +55,8 @@ class DetectionConfig:
     # physical cores; 0 = serial. Pool output equals serial detection; not in the cache key.
     workers: int | str | None = None
     # fisheye edge views (detection/fisheye_edge, doc/fisheye_edge_views.md):
-    # {enabled: false, preset, defaults, cameras, runtime}. Off by default.
+    # {enabled: auto | true | false, preset, defaults, cameras, runtime}. auto (default): camera-only
+    # runs use them for fisheye cameras that solve to over 140 deg; cam-IMU runs need true.
     edge_views: dict = field(default_factory=dict)
     # AprilGrid tag-decode options (detection/aprilgrid_fast.py TAG_DECODE_DEFAULTS):
     # {threshold: auto | mean20 | mid, segments: auto | false | true}. Empty = auto / auto: mid and segment quads
@@ -83,6 +84,8 @@ class BoardConfig:
     # ChArUco: refine each corner with cv2.cornerSubPix (OpenCV's own are ~0.5 px off).
     # Not `refine_subpixel`, which is ArUco marker-corner refinement.
     charuco_refine: bool = True
+    # Dot board (board_type: dotboard): dot diameter in metres, for the output only
+    dot_diameter: float = 0.0
     refine_subpixel: bool = False
     # Measured board shape: YAML with `board_shape.heights_m`
     # (one out-of-plane height per corner, as `mvis cam` writes with
@@ -106,8 +109,10 @@ class CameraEstimateConfig:
     TRI-STATE: None = unspecified (inherit); bool = estimate / hold fixed.
     """
     intrinsics: bool | None = None    # camera focal length / principal point
-    distortion: bool | None = None    # distortion params (camera-only granularity;
-                                      #   cam-IMU folds distortion into intrinsics)
+    distortion: bool | list | None = None  # distortion params; a list of coefficient
+                                      #   names estimates only those and holds the
+                                      #   rest at their seed (camera-only; cam-IMU
+                                      #   folds distortion into intrinsics)
     tr: bool | None = None            # rolling-shutter readout (RS cameras only)
     td: bool | None = None            # time offset (cam <-> IMU; cam-IMU only)
     extrinsics: bool | None = None    # cam-cam (camera-only) / cam-IMU T_C->I
@@ -147,9 +152,10 @@ class EstimateConfig:
     `sigma_td_prior`, `imu_intrinsics`); the parser warns on an explicit conflict.
     When absent, legacy fields stand unchanged (existing configs behavior-identical).
 
-    Camera-only note (unified-estimate U1): `camera.distortion` / `camera.extrinsics`
-    are not yet consumed by the camera-only solver (it always estimates them) —
-    recorded but the parser warns. `board_points` is honoured by both the camera-only
+    Camera-only note: `camera.distortion` is consumed (False or a list of the
+    coefficients to estimate; held ones stay at `initial_distortion`, else the
+    model's zero / default seed). `camera.extrinsics` is not yet consumed by the
+    camera-only solver (it always estimates them) — recorded but the parser warns. `board_points` is honoured by both the camera-only
     and the cam-IMU solver. The `imu` sub-block has no effect on the camera-only pipeline.
     """
     camera: CameraEstimateConfig = field(default_factory=CameraEstimateConfig)
@@ -520,6 +526,22 @@ class CamCalibConfig:
     rerun_outliers: bool = False
 
 
+# Keys removed from CamImuCalibConfig: {key: why}. A YAML that still sets one gets a
+# "removed key" warning (config_parser); a stored solve dict (.mvisdb run, saved twin)
+# drops it with `drop_removed_solve_keys` before the config is rebuilt.
+REMOVED_SOLVE_KEYS: dict[str, str] = {
+    "knot_hz": "dense pose knots were removed (vision_pose imu has no chord error; "
+               "see CHANGELOG)",
+}
+
+
+def drop_removed_solve_keys(d: dict) -> tuple[dict, dict]:
+    """Copy of a stored solve dict without removed keys, plus the dropped {key: value}."""
+    d = dict(d)
+    dropped = {k: d.pop(k) for k in REMOVED_SOLVE_KEYS if k in d}
+    return d, dropped
+
+
 @dataclass
 class CamImuCalibConfig:
     """Knobs for the joint cam-IMU solve (defaults per the reviewed plan)."""
@@ -571,21 +593,13 @@ class CamImuCalibConfig:
     # frames inside base gaps > max_interp_dt and before / after the base frames (within
     # the IMU), where those frames were otherwise dropped. A no-op for one camera.
     fill_state_gaps: bool = True
-    # Dense pose knots (the chord-error fix). The
-    # vision factors interpolate the pose between the two bracketing states with a
-    # constant twist (SO(3) geodesic + linear position), so with states only at the
-    # base-camera frames (ELP ~24 fps -> 41 ms) the corner poses carry a model error
-    # ~ angular-acceleration x dt^2 that the free gyro scale / t_ga / td / tr absorb.
-    # knot_hz > 0 subdivides every base-state interval (<= max_interp_dt) evenly so
-    # no interval exceeds 1/knot_hz; the extra knots have no frame of their own and
-    # are tied by the IMU preintegration. 0 = off (states only at base frames).
-    knot_hz: float = 0.0
     # IMU-propagated vision factor. "interp"
     # = the constant-twist chord between the two bracketing states;
     # "imu" (default) = CameraCalibImuFactor: each corner's pose is the anchor state
     # propagated through the raw base-IMU samples to the corner's capture time
-    # (td + rolling-shutter row), so no chord model error and no need for dense
-    # knots. Board mode only. The velocity state and (with vision_imu_gyro
+    # (td + rolling-shutter row), so no chord model error. With "interp" the chord
+    # error grows with the state interval squared; raise state_hz to shrink it.
+    # Board mode only. The velocity state and (with vision_imu_gyro
     # "calibrated") the IMU intrinsics enter the vision factors.
     vision_pose: str = "imu"
     vision_imu_gyro: str = "calibrated"   # "calibrated" (live Dw/Da/Tg) | "raw" (identity)

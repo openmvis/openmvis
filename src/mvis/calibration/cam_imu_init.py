@@ -85,7 +85,8 @@ def pnp_pose_track(t_cam, ids_list, uv_list, board_points, cal_vec,
         model: distortion model. Radtan uses OpenCV solvePnP directly; every other
             model goes through `initializer.board_pose_pnp`, the camera-only init's
             solve: bearings from its camera model (pixels with no ray or past 80 deg
-            dropped), RANSAC + planar IPPE candidates, the best by true-model pixel
+            dropped, unless the view then gets no pose and is solved turned to
+            the board), RANSAC + planar IPPE candidates, the best by true-model pixel
             error. Defaults from `is_fisheye`.
         pnp_method: "iterative" (legacy) or "ippe". ITERATIVE can diverge to
             absurd poses or flip between the two planar-ambiguity basins on

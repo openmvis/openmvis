@@ -70,7 +70,6 @@ from .factors.camera_interp_factor import CameraCalibInterpFactor
 from .factors.pose_interpolation import interp_pose
 from .factors.camera_imu_factor import CameraCalibImuFactor
 from .factors.imu_segment import ImuSegment
-from mvis.core.shutter import row_offset
 from mvis.core.gravity import describe as describe_gravity
 from .factors.camera_feature_factor import CameraFeatureInterpFactor
 from .factors.imu_factor import ImuFactorACI_In
@@ -630,30 +629,6 @@ def _lead_velocities(t_states, T_states, t_key, v, half_window=2):
         A = np.c_[np.ones_like(tt), tt]
         v[i] = np.linalg.lstsq(A, p[w], rcond=None)[0][1]
     return v
-
-
-def _subdivide_states(t_states, T_states, knot_hz, max_gap):
-    """Dense pose knots (cfg.knot_hz, the chord-error fix): split every state interval of
-    length <= `max_gap` into n = ceil(dt * knot_hz) equal parts, seeding each
-    inserted pose on the constant-twist interpolant of its neighbours (the same
-    SO(3) x R^3 model the vision factor uses). Original states are kept, in
-    order; longer gaps are left as they are (their frames are dropped by
-    `_assign_brackets` anyway). knot_hz <= 0 returns the input unchanged.
-    Returns (t_states, T_states)."""
-    t_states = np.asarray(t_states, float)
-    if knot_hz <= 0 or len(t_states) < 2:
-        return t_states, list(T_states)
-    t_out, T_out = [t_states[0]], [T_states[0]]
-    for k in range(len(t_states) - 1):
-        dt = t_states[k + 1] - t_states[k]
-        n = int(np.ceil(dt * knot_hz - 1e-9)) if dt <= max_gap else 1
-        for m in range(1, max(n, 1)):
-            lam = m / n
-            t_out.append(t_states[k] + lam * dt)
-            T_out.append(interp_pose(T_states[k], T_states[k + 1], lam)[0])
-        t_out.append(t_states[k + 1])
-        T_out.append(T_states[k + 1])
-    return np.asarray(t_out, float), T_out
 
 
 def _upsampled_imus(cfg, t_imu, w_m, a_m, aux_imus):
@@ -1217,8 +1192,8 @@ class CornerTable(NamedTuple):
         camera: (n, 2) finite signed errors} and `corner_errors` {board point id: [norms]}
         (ids from each factor's `report_pids`; empty when the factor has none). With ids,
         also `n_tags`: distinct (frame j, AprilGrid tag `pid // 4`) pairs over the finite
-        corners, keyed by frame rather than factor so a frame split into sub-frame factors
-        counts each tag once (only meaningful on an AprilGrid)."""
+        corners, keyed by frame rather than factor, so a tag counts once per frame (only
+        meaningful on an AprilGrid)."""
         out = [dict(vectors_by_frame={}, corner_errors={}) for _ in range(int(self.frame_cam.max()) + 1)] \
             if len(self.frame_cam) else []
         if self.vec is None:
@@ -1695,9 +1670,6 @@ def _run_cam_imu_calibration_multi_once(cams, board_points, t_imu, w_m, a_m, *,
             logger.info("cam-IMU: %d states added in base-camera gaps > %.2f s from the "
                         "other cameras' frames (%d base states)", n_gap_states,
                         cfg.max_interp_dt, n_base)
-    t_states, T_init = _subdivide_states(t_states, T_init,
-                                         getattr(cfg, "knot_hz", 0.0),
-                                         cfg.max_interp_dt)
     v_init = _densify_velocities(t_states, T_init, seed, t_imu, w_m, a_m,
                                  cfg, g_inW)
     if n_gap_states:
@@ -1733,11 +1705,6 @@ def _run_cam_imu_calibration_multi_once(cams, board_points, t_imu, w_m, a_m, *,
         frames = []
         frame_pids = []
         used_ts = set()
-        tr_hint = float(cam.get('tr_hint', 0.0) or 0.0)
-        split_rows = (getattr(cfg, "knot_hz", 0.0) > 0 and tr_hint > 0
-                      and not _cam_pin_tr(cam, cfg))
-        h_px = int(cam['image_size'][1])
-        rmode = int(cam.get('rolling_mode', cfg.rolling_mode))
         for m, t in enumerate(t_frames):
             if not ok_f[m]:
                 continue
@@ -1757,25 +1724,9 @@ def _run_cam_imu_calibration_multi_once(cams, board_points, t_imu, w_m, a_m, *,
             cm = corner_mask(ids, cfg.corner_subsample)
             if np.sum(cm) < 6:                # keep PnP-grade frames only
                 continue
-            if split_rows:
-                # dense knots + rolling shutter: the readout spans several knot
-                # intervals, so give each corner the bracket of ITS row's capture
-                # time (seed td + rho * tr_hint) instead of extrapolating one
-                # bracket across the readout. One sub-frame factor per bracket.
-                uv_c, pts_c = uv[cm], board_points[ids[cm]]
-                rho = np.array([row_offset(v, h_px, rmode) for v in uv_c[:, 1]])
-                jj = np.clip(np.searchsorted(
-                    t_states, float(t) + seeds[c].td + rho * tr_hint),
-                    1, len(t_states) - 1)
-                for jg in np.unique(jj):
-                    g = jj == jg
-                    frames.append((uv_c[g], pts_c[g], int(jg),
-                                   float(t) - float(t_states[jg - 1])))
-                    frame_pids.append(ids[cm][g])
-            else:
-                frames.append((uv[cm], board_points[ids[cm]],
-                               int(j[m]), float(dt_frame[m])))
-                frame_pids.append(ids[cm])
+            frames.append((uv[cm], board_points[ids[cm]],
+                           int(j[m]), float(dt_frame[m])))
+            frame_pids.append(ids[cm])
             used_ts.add(float(t))
         frames_per_cam.append(frames)
         pids_per_cam.append(frame_pids)

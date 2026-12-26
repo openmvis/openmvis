@@ -1164,7 +1164,7 @@
    "native_format": "zip_archive",
    "notes": "Monado SLAM Datasets group MI_valve_index/MIC_calibration (Valve Index).",
    "attribution": {
-    "creator": "Collabora (Monado SLAM Datasets)",
+    "creator": "Collabora / TUM (Monado SLAM Datasets)",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "source_url": "https://huggingface.co/datasets/collabora/monado-slam-datasets",
@@ -1324,7 +1324,7 @@
    "native_format": "zip_archive",
    "notes": "Pair-visibility rig (MGC: pairs 01/02/13); magcalib+imustatic tagged suite=other.",
    "attribution": {
-    "creator": "Collabora (Monado SLAM Datasets)",
+    "creator": "Collabora / TUM (Monado SLAM Datasets)",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "source_url": "https://huggingface.co/datasets/collabora/monado-slam-datasets",
@@ -1580,7 +1580,7 @@
    "native_format": "zip_archive",
    "notes": "Pair-visibility rig (MGC: pairs 01/02/13); magcalib+imustatic tagged suite=other.",
    "attribution": {
-    "creator": "Collabora (Monado SLAM Datasets)",
+    "creator": "Collabora / TUM (Monado SLAM Datasets)",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "source_url": "https://huggingface.co/datasets/collabora/monado-slam-datasets",

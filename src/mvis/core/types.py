@@ -151,7 +151,8 @@ class CalibrationResult:
     board_poses_gtsam: list = field(default_factory=list)  # list of gtsam.Pose3
     board_pose_times: list[float] = field(default_factory=list)  # ref-cam timeline timestamps
     # Reference-camera indices relative to the exact frame list passed to the
-    # Optimizer.  Parallel to board_poses(_gtsam) and board_pose_times.
+    # Optimizer.  Parallel to board_poses(_gtsam) and board_pose_times. -1 = an instant
+    # only other cameras saw (calibration.rig_links.rig_nodes).
     valid_frame_indices: list[int] = field(default_factory=list)
     board_points_refined: Optional[np.ndarray] = None  # Nx3 refined board points
     board_heights: Optional[np.ndarray] = None  # N out-of-plane corner heights (m), plane removed
@@ -172,6 +173,9 @@ class CalibrationResult:
     # The LM rescue report of the solve that made this result (calibration.lm_rescue): None unless LM
     # stopped stuck or out of iterations far from its minimum; `failed` = still stuck after the rescue.
     lm_rescue: Optional[dict] = None
+    # {failed, cameras, reasons} when the joint multi-camera solve is not usable
+    # (calibration.rig_links.joint_solve_report); None = usable, or a single camera.
+    joint_solve: Optional[dict] = None
     # Diverged pose removal stats from optimizer sanitizer.
     # {"total": N, "removed": M, "kept": K}
     diverged_pose_stats: Optional[dict] = None

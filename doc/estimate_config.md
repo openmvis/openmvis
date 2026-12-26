@@ -12,7 +12,7 @@ key (with a warning). Omit it and the legacy fields behave exactly as before.
 estimate:
   camera:                 # rig-wide camera defaults (+ per-camera override)
     intrinsics: false     # focal / principal point
-    distortion: true      # distortion params (camera-only granularity)
+    distortion: true      # distortion params; false = hold all, [k1] = estimate only k1
     tr:         false     # rolling-shutter readout (RS cameras)
     td:         true      # camera <-> base-IMU time offset (cam-IMU)
     extrinsics: true      # cam-cam (camera-only) / cam-IMU T_C->I (cam-IMU)
@@ -30,6 +30,25 @@ to estimate / hold fixed. The pattern mirrors `factor_hz` — `estimate.camera` 
 overrides only the keys that differ. The IMU block is rig-wide only: the per-IMU
 entries of `input.imus` carry `gyro_only` (calibrate an aux IMU from its gyro
 alone), not an `estimate:` override.
+
+## Holding distortion (camera-only)
+
+`camera.distortion` takes `true` (estimate all, the default), `false` (hold every
+coefficient) or a list of the coefficient names to estimate, e.g. `[k1]` on
+`radtan` estimates k1 and holds k2, p1, p2. Held coefficients stay exactly at the
+camera's `initial_distortion`, or at the model's zero / default seed when it has
+none, through every stage; the result reports them unchanged. So `radtan` with
+`distortion: false` is a plain pinhole, and `kb4` with `distortion: false` is the
+equidistant lens. Names are the model's own (`k1 k2 p1 p2` for radtan, `k1..k4`
+for kb4, `alpha` for ucm, ...). A per-camera `estimate: {distortion: ...}` wins
+over the rig-wide value. Cam-IMU does not split it out (see the table).
+
+`camera.intrinsics: false` holds fx, fy, cx, cy the same way, at the camera's
+`initial_intrinsics` (without them, at the OpenCV init values, with a warning).
+
+A `radtan` file with OpenCV's 5th coefficient k3 is read as 4 coefficients:
+when k3 is not zero, k1 and k2 are refit to the 3-term radial curve out to a
+normalized radius of 1.0 (45° off axis), and a warning gives the old and new values.
 
 ## Two orthogonal IMU axes
 

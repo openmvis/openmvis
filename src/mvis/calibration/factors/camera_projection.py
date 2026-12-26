@@ -46,8 +46,8 @@ def k_cal_vec(model: str, intr, dist) -> np.ndarray:
     """The camera-only K layout [fx, fy, cx, cy, dist...] of dim
     4 + max(4, n_dist(model)) — 8 for every <=4-coeff model (zero-padded, as
     the old fixed Vector8), 4 + n_dist otherwise. `dist` goes through
-    `fit_dist`, so non-zero extras raise (radtan alone keeps its legacy cut to
-    4, with a warning). Shared by the optimizer K variable and every residual
+    `fit_dist`, so non-zero extras raise (radtan alone cuts to 4, refitting
+    k1, k2 for a lone k3; warned). Shared by the optimizer K variable and every residual
     consumer (outlier rejection, report) so they all project the same vector."""
     n = max(4, n_dist(model))
     d = fit_dist(model, np.asarray(dist, float).ravel())

@@ -23,8 +23,10 @@ cheaply; the per-model math lives in `mvis.camera` / `custom_projections`.
 cal_vec layout everywhere is [fx, fy, cx, cy, dist...] with len(dist) = n_dist.
 """
 
+import math
 import re
 import warnings
+import numpy as np
 
 MODELS = ("radtan", "equidistant", "fov", "double_sphere", "eucm", "ucm",
           "omni_radtan", "kb4")
@@ -174,15 +176,52 @@ def canonical_dist(model: str, coeffs) -> list:
 
 def fit_dist(model: str, coeffs) -> list:
     """`canonical_dist`, except a radtan list longer than 4 (OpenCV's
-    k1,k2,p1,p2,k3[,...] tail) keeps its legacy cut to 4 with a warning instead
-    of raising — the radtan model has no k3. Every other model is strict."""
-    c = list(coeffs) if coeffs is not None else []
+    k1,k2,p1,p2,k3[,...] tail) is cut to 4 with a warning instead of raising —
+    the radtan model has no k3. A non-zero k3 is not just dropped: k1, k2 are
+    refit to the 3-term radial curve (`refit_k3`). Every other model is strict."""
+    c = [float(x) for x in coeffs] if coeffs is not None else []
     if check_model(model) == "radtan" and len(c) > 4:
-        if any(float(x) != 0.0 for x in c[4:]):
-            warnings.warn(f"radtan: dropping non-zero extra coefficients {c[4:]} "
-                          f"(only k1, k2, p1, p2 are modelled)", stacklevel=2)
+        extra = c[4:]
         c = c[:4]
+        if any(x != 0.0 for x in extra):
+            if not any(extra[1:]):                 # k3 only (OpenCV 5 or 8 with zero tail)
+                c[0], c[1] = refit_k3(c[0], c[1], extra[0])
+                warnings.warn(f"radtan: k3={extra[0]} not modelled; k1, k2 refit to "
+                              f"{c[0]:.6g}, {c[1]:.6g} (was {coeffs[0]}, {coeffs[1]})",
+                              stacklevel=2)
+            else:
+                warnings.warn(f"radtan: dropping non-zero extra coefficients {extra} "
+                              f"(only k1, k2, p1, p2 are modelled)", stacklevel=2)
     return canonical_dist(model, c)
+
+
+def refit_k3(k1: float, k2: float, k3: float, r_max: float = 1.0) -> tuple:
+    """k1', k2' whose radial shift r(k1' r^2 + k2' r^4) best matches
+    r(k1 r^2 + k2 r^4 + k3 r^6) for normalized radius r in [0, r_max]
+    (least squares on the shift, r_max 1.0 = 45 deg off axis)."""
+    r = np.linspace(0.0, r_max, 200)
+    a = np.stack([r**3, r**5], axis=1)
+    sol, *_ = np.linalg.lstsq(a, k1 * r**3 + k2 * r**5 + k3 * r**7, rcond=None)
+    return float(sol[0]), float(sol[1])
+
+
+def held_dist(model: str, distortion) -> list[int]:
+    """Indices of the distortion coefficients held at their seed, from an
+    `estimate.camera.distortion` value: None / True = none held, False = all,
+    a list of coefficient names (DIST_NAMES) = every coefficient NOT in it
+    (``[k1]`` on radtan estimates k1 and holds k2, p1, p2)."""
+    names = DIST_NAMES[check_model(model)]
+    if distortion is None or distortion is True:
+        return []
+    if distortion is False:
+        return list(range(len(names)))
+    if isinstance(distortion, str):
+        distortion = [distortion]
+    bad = [n for n in distortion if n not in names]
+    if bad:
+        raise ValueError(f"estimate.camera.distortion: {bad} not coefficients of {model} "
+                         f"({', '.join(names)})")
+    return [i for i, n in enumerate(names) if n not in distortion]
 
 
 def canonical_cal_vec(model: str, cal_vec) -> list:
@@ -200,7 +239,20 @@ OMNI_XI_RANGE = (0.0, 5.0)   # omni_radtan: accepted xi (wide lenses fit xi > 2)
 UCM_ALPHA_RANGE = (0.0, 1.0)  # ucm: alpha in [0, 1); 1 is xi = inf (no Kalibr camchain)
 
 
-def dist_sanity_issue(model, coeffs, max_abs: float = 2.0):
+def omni_fold_deg(xi, k1, k2) -> float:
+    """Angle from the axis (deg, in steps of 0.1) where the radius of an omni_radtan lens stops
+    rising, 180 if it never does. Radius: u (1 + k1 u^2 + k2 u^4), u = sin t / (cos t + xi)."""
+    for i in range(1, 1800):
+        c = math.cos(math.radians(i / 10))
+        if c + xi <= 0 or 1 + xi * c <= 0:          # u ends, or falls
+            return i / 10
+        u2 = (1 - c * c) / (c + xi) ** 2
+        if 1 + 3 * k1 * u2 + 5 * k2 * u2 * u2 <= 0:
+            return i / 10
+    return 180.0
+
+
+def dist_sanity_issue(model, coeffs, max_abs: float = 2.0, seen_deg=None):
     """First pathology of a distortion vector, or None.
 
     Returns (i, reason): `reason` is None for the plain |coeffs[i]| > max_abs
@@ -211,8 +263,10 @@ def dist_sanity_issue(model, coeffs, max_abs: float = 2.0):
       * ucm: alpha in UCM_ALPHA_RANGE, [0, 1) (alpha = 1 is xi = infinity; a
         negative alpha is not a unified-model fit).
       * omni_radtan: xi in OMNI_XI_RANGE ([0, 5]: very wide lenses fit xi
-        above 2, and a negative xi is not a valid unified-model fit); the
-        radtan part k1, k2, p1, p2 keeps |c| <= max_abs.
+        above 2, and a negative xi is not a valid unified-model fit); p1, p2
+        keep |c| <= max_abs. `seen_deg`, the largest angle from the axis of a
+        used corner, judges k1, k2 by the curve: it must rise that far (a
+        good fit can have |k2| > 2 when the board stays near the axis). Without it (older results) they keep the bound.
     """
     if is_removed_model(model):
         raise ValueError(removed_model_message(model))
@@ -226,6 +280,13 @@ def dist_sanity_issue(model, coeffs, max_abs: float = 2.0):
             lo, hi = OMNI_XI_RANGE
             if not lo <= v <= hi:      # also catches nan
                 return 0, f"omni xi={v:.3f} outside [{lo:g}, {hi:g}]"
+        elif model == "omni_radtan" and i in (1, 2) and seen_deg is not None:
+            if not math.isfinite(v):
+                return i, f"omni {DIST_NAMES[model][i]}={v}"
         elif abs(v) > max_abs:
             return i, None
+    if model == "omni_radtan" and seen_deg is not None:
+        fold = omni_fold_deg(*c[:3])
+        if fold <= seen_deg:
+            return 1, f"omni curve stops rising at {fold:.1f} deg, corners seen to {seen_deg:.1f} deg"
     return None

@@ -160,9 +160,9 @@ def calibrate(config: CalibrationConfig) -> None:
     # Mirrors CalibrationPipeline; "all" is a no-op. (config.corner_subsample is the
     # camera-only canonical field on CalibrationConfig / CamRunConfig.)
     cs_mode = getattr(config, "corner_subsample", "all")
-    from mvis.detection.charuco_board import CharucoBoard
-    if isinstance(board, CharucoBoard):
-        cs_mode = "all"           # ChArUco ids are chessboard corners: nothing to thin
+    from mvis.detection.corner_subsample import single_point_board
+    if single_point_board(board):
+        cs_mode = "all"           # ChArUco / dot ids name single points: nothing to thin
     if cs_mode != "all":
         from mvis.detection.corner_subsample import filter_frames
         before = sum(len(f.observations) for fr in all_frames.values() for f in fr)
@@ -210,10 +210,9 @@ def calibrate(config: CalibrationConfig) -> None:
 
     camera_ids = sorted(all_frames.keys())
 
-    # double_sphere / omni_radtan: the pipeline's Stage 2 two-phase schedule
-    # (omni_schedule.solve_phased) for each such camera; a single camera keeps
-    # that fit, a rig starts its joint solve from it. Before #26 this path
-    # solved omni in one go from the grid seed, and before G1 double_sphere.
+    # double_sphere / omni_radtan: the pipeline's Stage 2 schedule
+    # (omni_schedule.solve_phased, started from a kb4 fit) for each such camera;
+    # a single camera keeps that fit, a rig starts its joint solve from it.
     from mvis.calibration.omni_schedule import (
         PHASED_MODELS, poses_by_frame, solve_phased)
     phased_results = {}
@@ -228,9 +227,8 @@ def calibrate(config: CalibrationConfig) -> None:
         phased_results[cam_id] = r
         all_intrinsics[cam_id] = r.cameras[0].intrinsics
         all_dist_coeffs[cam_id] = r.cameras[0].distortion
-        fitted = poses_by_frame(r, len(all_frames[cam_id]), all_board_poses[cam_id])
-        all_board_poses[cam_id] = [p if p is not None else p0   # PnP seed where the
-                                   for p, p0 in zip(fitted, all_board_poses[cam_id])]  # fit has none
+        all_board_poses[cam_id] = poses_by_frame(     # None: no pose fits the frame, keep it out
+            r, len(all_frames[cam_id]), all_board_poses[cam_id])
 
     if len(camera_ids) == 1 and camera_ids[0] in phased_results:
         result = phased_results[camera_ids[0]]
@@ -525,7 +523,8 @@ def calibrate_cam_imu(config) -> dict:
             pin_intrinsics=not ov.get("free_intrinsics", cin.free_intrinsics),
             estimate_readout=ov.get("estimate_readout", cin.estimate_readout),
             rolling_mode=ov.get("rolling_mode", cin.rolling_mode),
-            # prior readout: only used to bracket rows when solve.knot_hz > 0
+            # prior readout from the camchain: recorded in the run row and twins
+            # (the solve seeds tr at 0)
             tr_hint=float(s.get("rolling_shutter_readout", 0.0) or 0.0),
             # stamps not on the sensor clock -> two-pass sensor-clock retiming
             retime_sensor_clock=bool(ov.get("retime_sensor_clock", False)))

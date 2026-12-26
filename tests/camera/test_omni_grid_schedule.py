@@ -21,18 +21,14 @@
   transformFrom). Before #26 it used transformTo, scored every xi on inverted
   poses (hundreds of px at every xi) and so picked a grid end, usually 2.5.
 * `mvis calibrate` (cli.main.calibrate; `mvis cam` before G8) gives each omni camera the
-  pipeline's Stage 2 schedule (omni_schedule: P1 xi under a 1.0 prior with the
-  radtan part held, P2 xi held; the P1/P2 call order and options are tested
-  in tests/calibration/test_solve_phased.py). Before, the cli solved omni in one go from the
-  grid seed; with the corrected score the grid picks xi = 1 on a 180-deg lens (fits at
-  2.15-2.28) and that one-shot solve stalls.
+  pipeline's Stage 2 schedule (omni_schedule; its steps are tested in
+  tests/calibration/test_kb4_start.py and test_solve_phased.py). Before, the cli solved
+  omni in one go from the grid seed; with the corrected score the grid picks xi = 1 on a
+  180-deg lens (fits at 2.15-2.28) and that one-shot solve stalls.
 
-Single-camera xi stays at the P1 value unless pipeline Stage 2's diverged-pose
-reopt runs (that solve has xi free). This is deliberate: with corners below
-about 80 deg single-camera xi is weakly pinned. A final free-xi stage was tried
-and dropped (owner, 2026-11-05): on T265 cam1/07 a free xi slid from 1.919 to
-1.635 against Kalibr's 1.900, with fx 835 -> 754 and k1 0.170 -> 0.003 moving
-with it, at a 0.0025 px lower RMS.
+Since 2026-12 xi is free in the last solve, which starts from a kb4 fit. From 2026-11-05
+it was held at the P1 value, after a free xi slid from 1.919 to 1.635 on T265 cam1/07:
+that solve was stopped part way by its iteration limit (see omni_schedule).
 """
 import logging
 import re
@@ -65,7 +61,7 @@ def test_grid_score_uses_board_to_camera_pose(caplog):
 
 
 def test_cli_single_camera_omni_uses_the_schedule(monkeypatch):
-    """`mvis cam` on one omni camera runs P1 + P2 (not one solve from the grid
+    """`mvis cam` on one omni camera runs the schedule (not one solve from the grid
     seed), keeps the camera's own id, and returns a converged fit."""
     import mvis.cli.main as cli
     board = Chessboard(7, 9, 0.04)

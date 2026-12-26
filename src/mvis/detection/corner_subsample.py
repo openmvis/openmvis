@@ -76,6 +76,21 @@ _MULTI_CORNER = {
 }
 
 
+def single_point_board(board) -> str | None:
+    """The board's name ("ChArUco", "dot") when its ids name single points (not
+    tag * 4 + corner), so corner_subsample has nothing to thin; None for tag grids and
+    the plain chessboard. Read from the board class's `single_point_name`."""
+    return getattr(board, "single_point_name", None)
+
+
+def single_point_board_type(board_type: str) -> str | None:
+    """`single_point_board` for a config `board_type`, before any board is built."""
+    from mvis.detection.charuco_board import CharucoBoard
+    from mvis.detection.dot_board import DotBoard
+    cls = {"charuco": CharucoBoard, "dotboard": DotBoard}.get(board_type)
+    return single_point_board(cls)
+
+
 def corner_mask(ids, mode: str) -> np.ndarray:
     """Per-corner keep mask on AprilGrid point ids (tag * 4 + corner) for `mode`.
 

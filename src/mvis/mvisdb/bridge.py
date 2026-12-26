@@ -48,6 +48,9 @@ _TYPE_BY_CLASSNAME = {
     # schema's board_type CHECK has no 'charuco'; the ChArUco layout stays in the config
     # and the cache key)
     "CharucoBoard": BoardType.CHESSBOARD,
+    # Dot board: one point per id, positions stored per point (board_pt x, y, z), so
+    # the asymmetric layout survives; rows/cols/spacing there are informative only
+    "DotBoard": BoardType.CHESSBOARD,
 }
 
 

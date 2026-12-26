@@ -104,13 +104,15 @@ def test_eucm_central_view_rejects_outlier_corners():
     assert dr < 1e-3 and dt < 1e-3, f"rot err {dr:.5f} rad, trans err {dt:.5f} m"
 
 
-def test_too_few_usable_rays_returns_none():
-    """At 85 deg only a handful of corners survive the 80 deg ray cut: return
-    None rather than a confident wrong pose."""
+def test_a_view_past_the_ray_cut_is_solved_turned():
+    """At 85 deg only a handful of corners survive the 80 deg ray cut on the camera's plane (it
+    returned None, not a confident wrong pose). The view turned to the board keeps all 16, and
+    the pose is right."""
     board = AprilTagBoard(rows=8, cols=8, tag_size=0.07, tag_spacing=0.3)
     R, t = _oblique(board, 85.0)
-    assert Initializer(board).init_board_pose(_frame(board, R, t), K, DIST,
-                                              distortion_model="eucm") is None
+    pose = Initializer(board).init_board_pose(_frame(board, R, t), K, DIST, distortion_model="eucm")
+    dr, dt = _pose_err(pose, R, t)
+    assert dr < 1e-6 and dt < 1e-6, f"rot err {dr:.2e} rad, trans err {dt:.2e} m"
 
 
 def test_unprojectable_corners_are_dropped_not_used_as_pixels(monkeypatch):
@@ -178,14 +180,13 @@ def _run_worker(tmp_path, board, frames, cal, model):
 
 def test_pnp_worker_custom_model_uses_bearings(tmp_path):
     """The subprocess path solves eucm on bearing rays (not eucm coeffs as cv2
-    radtan) and applies the in-process ray floor: the 85 deg view -> None."""
+    radtan) and the in-process solve: the 85 deg view too, turned to the board."""
     board = AprilTagBoard(rows=8, cols=8, tag_size=0.07, tag_spacing=0.3)
     views = [_oblique(board, y) for y in (0.0, 55.0, 85.0)]
     poses = _run_worker(tmp_path, board, [_frame(board, R, t) for R, t in views], CAL, "eucm")
-    for (R, t), pose in zip(views[:2], poses[:2]):
+    for (R, t), pose in zip(views, poses):
         dr, dt = _pose_err(pose, R, t)
         assert dr < 0.01 and dt < 0.01, f"rot err {dr:.4f} rad, trans err {dt:.4f} m"
-    assert poses[2] is None
 
 
 def test_pnp_worker_unknown_model_raises(tmp_path):

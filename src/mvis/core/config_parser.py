@@ -47,6 +47,7 @@ from mvis.core.config import (
     GuardrailConfig,
     OptimizerConfig,
     OutlierRejectionConfig,
+    REMOVED_SOLVE_KEYS,
     ReportConfig,
     TrajectoryAlignmentConfig,
 )
@@ -135,13 +136,16 @@ def _resolve_gravity(cfg, data: dict, text: str | None = None) -> None:
 
 
 def _all_corners_for_charuco(board, holder, explicit: bool) -> None:
-    """ChArUco ids are chessboard corners, not tag * 4 + corner, so corner_subsample
-    has nothing to thin: set it to "all" (warn only when the config asked for another)."""
-    if board.board_type != "charuco" or holder.corner_subsample == "all":
+    """ChArUco and dot-board ids name single points, not tag * 4 + corner, so
+    corner_subsample has nothing to thin: set it to "all" (warn only when the config
+    asked for another)."""
+    from mvis.detection.corner_subsample import single_point_board_type
+    name = single_point_board_type(board.board_type)
+    if not name or holder.corner_subsample == "all":
         return
     if explicit:
         logger.warning(f"corner_subsample {holder.corner_subsample!r} has no meaning on a "
-                       "ChArUco board; using 'all'")
+                       f"{name} board; using 'all'")
     holder.corner_subsample = "all"
 
 # Boolean aliases whose VALUE inverts: pin_tr -> estimate_readout.
@@ -151,6 +155,12 @@ _INVERTING_BOOL_ALIASES = {
     "CamImuCalibConfig": {"pin_tr": "estimate_readout"},
     "CamImuCameraInputConfig": {"pin_tr": "estimate_readout"},
 }
+
+# Keys removed from a config class: {class name: {key: why}}. A YAML that still sets
+# one gets a specific "removed key" warning (`mvis check`: warn, not fail) instead of
+# the generic unknown-key one, and the key is ignored. Add a key here only together
+# with the removal of its field: while the field exists, the entry would pop it first.
+_REMOVED_KEYS: dict[str, dict[str, str]] = {"CamImuCalibConfig": REMOVED_SOLVE_KEYS}
 
 
 def _parse_dataclass(data: dict | None, cls: type, path: str = "") -> object:
@@ -189,6 +199,14 @@ def _parse_dataclass(data: dict | None, cls: type, path: str = "") -> object:
                 if canon not in data:
                     data[canon] = not bool(data[alias])
                 del data[alias]
+
+    removed = _REMOVED_KEYS.get(cls.__name__)
+    if removed and any(k in data for k in removed):
+        data = dict(data)
+        for k, why in removed.items():
+            if k in data:
+                full = f"{path}.{k}" if path else k
+                logger.warning(f"Config: removed key '{full}' (= {data.pop(k)!r}) — ignored; {why}")
 
     fields = {f.name: f for f in dataclasses.fields(cls)}
     kwargs = {}
@@ -260,7 +278,7 @@ def _apply_estimate_camera(est, optimizer, raw_opt, raw_top, set_td):
     """Map a rig-wide EstimateConfig onto the legacy camera-only knobs
     (unified-estimate U2). estimate is the source of truth: each specified key
     WINS over the legacy field (warn on explicit conflict). Keys the camera-only
-    solver does not consume yet (camera.distortion/extrinsics) are recorded but
+    solver does not consume yet (camera.extrinsics) are recorded but
     warned; the imu sub-block is warned as no-op for camera-only."""
     cam, raw_opt, raw_top = est.camera, (raw_opt or {}), (raw_top or {})
 
@@ -282,11 +300,10 @@ def _apply_estimate_camera(est, optimizer, raw_opt, raw_top, set_td):
         conflict("td", "optimize_time_offset" in raw_top, "optimize_time_offset")
         set_td(bool(cam.td))
 
+    if cam.distortion is not None:     # consumed per camera by the pipeline (held_dist)
+        optimizer.optimize_distortion = cam.distortion is not False
     # recorded onto the dataclass but NOT consumed by the camera-only solver yet
     recorded = []
-    if cam.distortion is not None:
-        optimizer.optimize_distortion = bool(cam.distortion)
-        recorded.append("camera.distortion")
     if cam.extrinsics is not None:
         optimizer.optimize_extrinsics = bool(cam.extrinsics)
         recorded.append("camera.extrinsics")

@@ -94,6 +94,9 @@ class OptimizerOptions:
     fixed_rs_cameras: dict = None  # cam_id -> fixed_readout_value (seconds)
     frozen_intrinsics_cameras: set = None  # cam_ids whose intrinsics are frozen
     frozen_xi_cameras: set = None  # cam_ids whose xi (K[4]) is frozen (omni_radtan)
+    # estimate.camera.distortion: cam_id -> distortion indices held at the value
+    # they enter the solve with (a tight prior, then set back exactly after LM)
+    held_distortion: dict = None
     readout_prior_sigma: float = 0.01
     # Report the formal 1-sigma of each RS readout from the marginal covariance
     # (one extra sparse factorization after the solve). Off = sigma None.
@@ -162,6 +165,7 @@ class Optimizer:
         outlier_frames: dict[int, set[int]] | None = None,
         frozen_distortion: bool = False,
         outlier_frame_timestamps: dict[int, set[float]] | None = None,
+        extra_nodes: list | None = None,
     ) -> CalibrationResult:
         """Unified solver for single-camera and multi-camera calibration.
 
@@ -170,6 +174,9 @@ class Optimizer:
 
         All observations use the same factor type: interpolation-based projection
         with optional extrinsic, time offset, RS readout, and intrinsics.
+
+        `extra_nodes`: [(stamp, T_board_ref)] of instants the reference camera has no
+        frame for; each gets a pose node like the reference frames' (`rig_links.rig_nodes`).
         """
         image_sizes = image_sizes or {}
         extrinsics = extrinsics or {}
@@ -281,7 +288,7 @@ class Optimizer:
                 lm_keys, np.asarray(self._board.all_points_3d(), float)))
 
         # -- Build ref camera pose timeline --
-        # Pose nodes come ONLY from the reference camera.
+        # Pose nodes come from the reference camera's frames and from `extra_nodes`.
         # Non-ref camera observations interpolate between nearest ref poses.
         ref_frames = all_frames.get(reference_camera, list(all_frames.values())[0])
         ref_poses = all_board_poses.get(reference_camera,
@@ -300,13 +307,15 @@ class Optimizer:
         b_anchor_noise = gtsam.noiseModel.Diagonal.Sigmas(
             np.array([1e3] * 6))
 
-        for fi, (frame, pose) in enumerate(zip(ref_frames, ref_poses)):
-            if pose is None or frame.num_points < self._board.min_points_for_pose():
-                continue
+        nodes = [(frame.timestamp, pose, fi) for fi, (frame, pose) in enumerate(zip(ref_frames, ref_poses))
+                 if pose is not None and frame.num_points >= self._board.min_points_for_pose()]
+        if extra_nodes:
+            nodes = sorted(nodes + [(t, pose, -1) for t, pose in extra_nodes], key=lambda n: n[0])
+        for t_node, pose, fi in nodes:
             bp_key = _sym("B", bp_count)
             initial.insert(bp_key, pose)
             graph.addPriorPose3(bp_key, pose, b_anchor_noise)
-            bp_timeline_t.append(frame.timestamp)
+            bp_timeline_t.append(t_node)
             bp_timeline_idx.append(bp_count)
             bp_source_frame_indices.append(fi)
             bp_count += 1
@@ -374,6 +383,23 @@ class Optimizer:
                     cal_key, cal_vec,
                     gtsam.noiseModel.Diagonal.Sigmas(freeze_sigmas))
                 logger.info(f"Camera {cam_id}: xi FROZEN at {dist[0]:.4f}")
+
+        # Held distortion (estimate.camera.distortion): a tight prior on the held
+        # coefficients now, and their entry values written back after the solve;
+        # optimize_intrinsics=False (estimate.camera.intrinsics: false) holds fx,fy,cx,cy too
+        held_vals = {}
+        held_dist_opt = self._options.held_distortion or {}
+        for cam_id in camera_ids:
+            pos = ([] if self._options.optimize_intrinsics else [0, 1, 2, 3]) \
+                + [4 + i for i in held_dist_opt.get(cam_id) or []]
+            if not pos:
+                continue
+            cal_key = _sym("K", cam_id)
+            cal_vec = np.asarray(initial.atVector(cal_key), float)
+            sig = np.full(len(cal_vec), 1e6)
+            sig[pos] = 1e-6                                 # as the other freezes here
+            graph.addPriorVector(cal_key, cal_vec, gtsam.noiseModel.Diagonal.Sigmas(sig))
+            held_vals[cam_id] = (pos, cal_vec[pos])
 
         # Extrinsics for non-ref cameras
         # Input extrinsics are T_cam_ref (from init_extrinsics_trajectory).
@@ -515,6 +541,10 @@ class Optimizer:
             at_iteration_limit=True)
         logger.info(f"Error: {graph.error(initial):.4f} -> {graph.error(result_values):.4f} "
                     f"({optimizer.iterations()} iterations)")
+        for cam_id, (pos, vals) in held_vals.items():
+            v = np.array(result_values.atVector(_sym("K", cam_id)), float)
+            v[pos] = vals                                  # exactly the seed, not seed + noise
+            result_values.update(_sym("K", cam_id), v)
 
         # -- Extract results --
         result = self._extract_results(
@@ -559,7 +589,7 @@ class Optimizer:
         extrinsics, distortion_models, reference_camera=0,
         image_sizes=None, time_offsets_init=None, outlier_frames=None,
         frozen_distortion: bool = False,
-        outlier_frame_timestamps=None,
+        outlier_frame_timestamps=None, extra_nodes=None,
     ) -> CalibrationResult:
         """Optimize multi-camera system. Delegates to solve()."""
         return self.solve(
@@ -575,6 +605,7 @@ class Optimizer:
             outlier_frames=outlier_frames,
             frozen_distortion=frozen_distortion,
             outlier_frame_timestamps=outlier_frame_timestamps,
+            extra_nodes=extra_nodes,
         )
 
     # ==================================================================

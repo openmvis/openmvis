@@ -332,9 +332,10 @@ as <code>omni</code> + <code>none</code>. The Kalibr RS tool has no omni-none, s
 <strong>Used by:</strong> Kalibr (<code>omni</code>), OKVIS, MVIS (<code>distortion_model: omni_radtan</code>, coeffs <code>[xi, k1, k2, p1, p2]</code>; legacy 4-coeff files load with $p_2=0$)<br>
 <strong>FOV:</strong> Up to ~360&deg; (catadioptric)</p>
 <p><strong>p2 (Kalibr parity).</strong> MVIS estimates the full Kalibr omni-radtan set: cal_vec
-<code>[fx, fy, cx, cy, xi, k1, k2, p1, p2]</code> (9 parameters; $J_{cal}$ is $2\times 9$). $p_2$ is always free, with the
-existing camera-only schedule (phase 1: $\xi$ under a loose prior, $k_1, k_2, p_1, p_2$ pinned; phase 2: $\xi$
-frozen, $k_1, k_2, p_1, p_2$ free). Kalibr camchains import and export the real $p_2$; legacy 4-coeff MVIS / Kalibr
+<code>[fx, fy, cx, cy, xi, k1, k2, p1, p2]</code> (9 parameters; $J_{cal}$ is $2\times 9$). The camera-only solve starts from
+a kb4 fit of the same corners, converted to the nearest omni-radtan curve, and then frees every parameter, $\xi$
+included. A start given in the config seeds the board poses and that kb4 fit. Fewer than 8 frames, or a failed step, run the older two phases (phase 1: $\xi$ under a loose
+prior, $k_1, k_2, p_1, p_2$ pinned; phase 2: $\xi$ frozen, $k_1, k_2, p_1, p_2$ free). Kalibr camchains import and export the real $p_2$; legacy 4-coeff MVIS / Kalibr
 files and 8-long cal_vecs load with $p_2 = 0$.</p>
 
 <h3>Forward Projection</h3>

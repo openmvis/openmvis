@@ -74,6 +74,8 @@ class CharucoBoard(LazyDetector, Chessboard):
     detection-cache key) changes with them.
     """
 
+    single_point_name = "ChArUco"       # ids name single points (corner_subsample)
+
     def __init__(self, rows: int, cols: int, square_size: float, marker_size: float,
                  aruco_dict: str = "DICT_6X6_250", legacy_pattern: bool = False,
                  refine: bool = True):

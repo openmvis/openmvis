@@ -77,7 +77,7 @@ def test_by_camera_counts_tags_from_ids():
     for _c, _j, fac in cam_factors:
         fac.report_pids = np.arange(len(fac.uv))
     assert [p["n_tags"] for p in t.by_camera(cam_factors)] == [3 + 3 + 3, 2 + 2 + 0]
-    # one frame split into sub-frame factors (split_rows): a tag in two of them counts once
+    # two factors of one frame: a tag in both counts once
     split = [(c, 1 if c == 0 else j, fac) for c, j, fac in cam_factors]
     for _c, _j, fac in split:
         fac.report_pids = np.arange(len(fac.uv)) * 4

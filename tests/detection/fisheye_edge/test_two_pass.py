@@ -38,7 +38,9 @@ def _cam(cid, typ, f, dist=(0, 0, 0, 0)):
 
 
 def test_mode():
-    assert T.mode(None) == T.mode({}) == T.mode({"enabled": False, "two_pass": True}) == "off"
+    assert T.mode({"enabled": False}) == T.mode({"enabled": False, "two_pass": True}) == "off"
+    assert T.mode(None) == T.mode({}) == T.mode({"enabled": "auto"}) == "auto"      # the default
+    assert T.mode({"two_pass": False}) == "off" and T.mode({"two_pass": True}) == "on"
     assert T.mode({"enabled": True, "two_pass": False}) == "off"
     assert T.mode({"enabled": True}) == T.mode({"enabled": True, "two_pass": "auto"}) == "auto"
     assert T.mode({"enabled": True, "two_pass": True}) == "on"
@@ -84,7 +86,7 @@ def _board_cfg(edge_views):
                        detection=DetectionConfig(edge_views=edge_views))
 
 
-def _run(edge_views, cameras, fail=False, board=None, fail_edge=False):
+def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("kb4", "kb4")):
     bc = _board_cfg(edge_views)
     board = board if board is not None else create_board(bc)
     calls = []
@@ -95,25 +97,48 @@ def _run(edge_views, cameras, fail=False, board=None, fail_edge=False):
 
     def solve(det, b):
         calls.append(("solve", b))
-        res = None if fail or (fail_edge and b is board) else types.SimpleNamespace(cameras=cameras)
+        edge = calls[-2][3] is not None
+        res = None if fail or (fail_edge and edge) else types.SimpleNamespace(cameras=cameras)
         return res, 1.0, {}
     out = T.detect_and_solve(board, bc, detect, solve, {0: "/cam0", 1: "/cam1"},
-                             log=lambda m: None)
+                             log=lambda m: None, models=models)
     return board, calls, out
 
 
 def test_off_is_one_pass():
-    for ev in ({}, {"enabled": True, "two_pass": False}):
+    for ev in ({"enabled": False}, {"enabled": True, "two_pass": False}):
         board, calls, (_d, _r, name) = _run(ev, [_cam(0, "kb4", F200)])
         assert [c[0] for c in calls] == ["detect", "solve"] and name == T.FINAL
         assert calls[0][1] is board and calls[0][3] is None
 
 
-def test_board_without_edge_views_is_one_pass():
+@pytest.mark.parametrize("ev", [{}, {"enabled": True}])
+def test_board_without_edge_views_is_one_pass(ev):
     charuco_like = types.SimpleNamespace()
-    _b, calls, (_d, _r, name) = _run({"enabled": True}, [], board=charuco_like)
+    _b, calls, (_d, _r, name) = _run(ev, [_cam(0, "kb4", F200)], board=charuco_like)
     assert [c[0] for c in calls] == ["detect", "solve"] and calls[0][1] is charuco_like
     assert name == T.FINAL
+
+
+@pytest.mark.parametrize("ev", [{}, None, {"enabled": "auto"}])
+def test_nothing_set_wide_fisheye_gets_the_edge_pass(ev):
+    board, calls, (det, _r, name) = _run(ev, [_cam(0, "kb4", F200), _cam(1, "radtan", 600.0)],
+                                         models=("kb4", "radtan"))
+    assert [c[0] for c in calls] == ["detect", "solve", "detect", "solve"] and name == T.FINAL
+    assert calls[0][1] is board and board.edge_views is None        # the plain pass is plain
+    assert calls[2][1].edge_views is not None and set(calls[2][3]) == {0}
+    assert len(det.all_frames_full_rate[0][0].observations) == 12
+
+
+def test_nothing_set_narrow_fisheye_stays_plain():
+    f100 = (W ** 2 + H ** 2) ** 0.5 / 2 / 0.873
+    board, calls, (_d, _r, name) = _run({}, [_cam(0, "kb4", f100)])
+    assert [c[0] for c in calls] == ["detect", "solve"] and calls[0][1] is board and name == T.PLAIN
+
+
+def test_nothing_set_without_a_fisheye_model_is_one_pass():
+    _b, calls, (_d, _r, name) = _run({}, [_cam(0, "radtan", 600.0)], models=("radtan", "fov"))
+    assert [c[0] for c in calls] == ["detect", "solve"] and name == T.FINAL
 
 
 def test_auto_all_narrow_ends_on_the_plain_pass():
@@ -160,6 +185,37 @@ def test_narrow_camera_with_explicit_model_still_takes_the_edge_pass():
                                                      [F200, F200, CX, CY, 0, 0, 0, 0]}}}}
     _b, calls, (_d, _r, name) = _run(ev, [_cam(0, "radtan", 600.0)])
     assert len(calls) == 4 and calls[2][3] == {0: None} and name == T.FINAL
+
+
+def test_explicit_model_alone_takes_the_edge_pass():
+    """With `enabled: auto` and no fisheye camera model, an explicit edge-view model is enough."""
+    ev = {"cameras": {0: {"model": {"type": "kb4", "params": [F200, F200, CX, CY, 0, 0, 0, 0]}}}}
+    _b, calls, (_d, _r, name) = _run(ev, [_cam(0, "radtan", 600.0)], models=("radtan",))
+    assert len(calls) == 4 and calls[2][3] == {0: None} and name == T.FINAL
+
+
+@pytest.mark.parametrize("typ,kept", [("equidistant", [20.0, 87.0]), ("kb4", [20.0, 87.0, 89.0, 95.0])])
+def test_equidistant_edge_pass_is_solved_without_the_corners_near_90(typ, kept):
+    """equidistant has no pixel past 90 deg, and its solve stalls when corners cross that angle."""
+    import math
+    from mvis.core.types import FrameObservations, Observation
+    angles = [20.0, 87.0, 89.0, 95.0]
+    solved = []
+
+    def detect(b, name, em):
+        frame = FrameObservations(0, 0.0, [Observation(i, [CX + F200 * math.radians(a), CY])
+                                           for i, a in enumerate(angles)])
+        empty = FrameObservations(0, 1.0, [])
+        return types.SimpleNamespace(all_frames={0: [frame, empty]}, all_frames_full_rate={0: [frame, empty]},
+                                     image_sizes={0: (W, H)})
+
+    def solve(det, b):
+        solved.append([angles[o.point_id] for o in det.all_frames[0][0].observations])
+        assert len(det.all_frames[0]) == 2                  # frames stay, only corners go
+        return types.SimpleNamespace(cameras=[_cam(0, typ, F200)]), 1.0, {}
+    bc = _board_cfg({})
+    T.detect_and_solve(create_board(bc), bc, detect, solve, log=lambda m: None, models=(typ,))
+    assert solved == [angles, kept]                         # the plain pass keeps them all
 
 
 def test_bad_two_pass_and_board_fit_values_raise():

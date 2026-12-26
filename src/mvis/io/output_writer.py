@@ -209,6 +209,9 @@ class OutputWriter:
                     square_size=float(board._square_size), marker_size=float(board._charuco_marker),
                     aruco_dict=board._aruco_dict_name, charuco_legacy=bool(board._legacy_pattern),
                     charuco_refine=bool(board._refine_corners))
+            if hasattr(board, "_dot_diameter"):       # dot board: enough to rebuild the board
+                data["board"].update(square_size=float(board._square_size),
+                                     dot_diameter=float(board._dot_diameter))
 
         # Corner subsample mode used.
         data["corner_subsample"] = corner_subsample
@@ -226,6 +229,11 @@ class OutputWriter:
         lm_rescue = getattr(result, "lm_rescue", None)
         if lm_rescue:
             data["lm_rescue"] = lm_rescue
+
+        # Unusable joint solve (calibration.rig_links); `mvis verdict` grades the result RED.
+        joint_solve = getattr(result, "joint_solve", None)
+        if joint_solve:
+            data["joint_solve"] = joint_solve
 
         # Diverged pose removal stats.
         dp_stats = getattr(result, "diverged_pose_stats", None)
@@ -252,12 +260,15 @@ class OutputWriter:
         """Back-compat alias for ``to_calibration_dict``.
 
         Also includes ``timings`` if present (for the regression
-        dashboard's ``collect_stats`` which reads the main YAML).
+        dashboard's ``collect_stats`` which reads the main YAML), and
+        ``joint_solve`` when the joint solve failed.
         """
         data = OutputWriter.to_calibration_dict(result)
         timings = getattr(result, "timings", None)
         if timings:
             data["timings"] = timings
+        if getattr(result, "joint_solve", None):
+            data["joint_solve"] = result.joint_solve
         return data
 
     # ------------------------------------------------------------------
@@ -269,6 +280,8 @@ class OutputWriter:
         """Write calibration-only YAML (File 1)."""
         data = OutputWriter.to_calibration_dict(result)
         with open(path, "w") as f:
+            for reason in (result.joint_solve or {}).get("reasons", []):
+                f.write(f"# DO NOT USE, the joint solve failed: {reason}\n")
             yaml.dump(data, f, default_flow_style=False, sort_keys=False)
 
     @staticmethod

@@ -40,7 +40,7 @@ def validate_config(config: CalibrationConfig) -> list[str]:
         errors.append("Board must have at least 2 rows and 2 cols")
     if b.tag_size <= 0 and b.board_type == "apriltag":
         errors.append("tag_size must be positive")
-    if b.square_size <= 0 and b.board_type in ("chessboard", "charuco"):
+    if b.square_size <= 0 and b.board_type in ("chessboard", "charuco", "dotboard"):
         errors.append("square_size must be positive")
     if b.board_type == "charuco":
         if b.rows < 3 or b.cols < 3:
@@ -51,6 +51,13 @@ def validate_config(config: CalibrationConfig) -> list[str]:
         problem = dictionary_problem(b.aruco_dict, b.rows, b.cols)
         if problem:
             errors.append(problem)
+    if b.board_type == "dotboard":
+        if b.rows < 3 or b.cols < 3:
+            errors.append("Dot board needs at least 3 rows of 3 dots")
+        if b.rows % 2 == 0:
+            errors.append("Dot board rows must be odd, or dot ids can flip when the board is turned")
+        if not 0 <= b.dot_diameter < b.square_size:
+            errors.append("Dot board dot_diameter must be smaller than square_size")
     # corner_subsample is a top-level camera-only field.
     if config.corner_subsample not in (
         "all", "top_left", "tl", "bl", "br", "tr",
@@ -62,7 +69,8 @@ def validate_config(config: CalibrationConfig) -> list[str]:
         errors.append("detection.early_stop_rate < 0.5 is too aggressive")
     from mvis.detection.fisheye_edge.checks import check_detection
     topics = [c.topic or c.name or f"cam{c.camera_id}" for c in config.cameras]
-    for status, _fid, msg in check_detection(b.detection, b.board_type, topics=topics):
+    for status, _fid, msg in check_detection(b.detection, b.board_type, topics=topics,
+                                             camera_only=True):
         errors.append(msg if status == "fail" else f"WARNING: {msg}")
 
     # --- Cameras ---

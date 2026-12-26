@@ -239,6 +239,45 @@ def test_refusals_say_why(stored, tmp_path):
         solve_from_mvisdb(copy, m.save(db, copy))
 
 
+def _stored_with_solve_key(stored, tmp_path, key, value):
+    """A copy of the stored run whose solve config also holds `key: value`, written through
+    the mvisdb API so the config hash matches (as a run written by an older version)."""
+    path, rid = stored["path"], stored["run_id"]
+    copy = tmp_path / "copy.mvisdb"
+    copy.write_bytes(path.read_bytes())
+    m = DatabaseManager()
+    db = m.load(copy, rid)
+    cfg = json.loads(json.dumps(db.run.config))
+    cfg["solve"][key] = value
+    db.run = Run(CalibChoice.CAM_IMU, status="ok", config=cfg, config_sha256=config_sha256(cfg),
+                 mvis_commit="x")
+    db.estimate_states = m.state(copy, rid)
+    return copy, m.save(db, copy)
+
+
+def test_stored_knot_hz_zero_loads(stored, tmp_path):
+    """Runs written while solve.knot_hz existed store it; 0 (knots off) still gives a twin."""
+    copy, rid = _stored_with_solve_key(stored, tmp_path, "knot_hz", 0.0)
+    grab = solve_from_mvisdb(copy, rid)
+    assert grab["config"].gravity == stored["live"]["config"].gravity
+
+
+def test_stored_knot_hz_refused(stored, tmp_path):
+    """A run solved with dense pose knots (removed) cannot be redone: refused, not a TypeError."""
+    copy, rid = _stored_with_solve_key(stored, tmp_path, "knot_hz", 10)
+    with pytest.raises(MvisDbTwinError, match="knot_hz=10"):
+        solve_from_mvisdb(copy, rid)
+
+
+def test_config_for_drops_knot_hz_zero_refuses_positive():
+    twin = Twin.load("tests/data/twins/twin_rs.npz")
+    base = config_for(twin)
+    off = config_for(dataclasses.replace(twin, solve_config={**twin.solve_config, "knot_hz": 0.0}))
+    assert off == base
+    with pytest.raises(ValueError, match="knot_hz=10"):
+        config_for(dataclasses.replace(twin, solve_config={**twin.solve_config, "knot_hz": 10.0}))
+
+
 # --- the file a run saves next to its summary when no cache folder is set -----------------------
 
 def test_capture_saved_next_to_the_summary_gives_the_same_twin(stored, tmp_path):

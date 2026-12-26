@@ -139,6 +139,10 @@ def assess_cam(path: str) -> Verdict:
     if rescue and rescue.get("failed"):
         v.add("solve.lm_rescue", "solve", rescue.get("ratio_after"), "< 0.5 of the cost still to go", FAIL,
               "LM still stuck after the rescue: the result is not at a minimum")
+    joint = d.get("joint_solve") or {}
+    if joint.get("failed"):
+        v.add("solve.joint", "solve", joint.get("cameras"), "no camera broken by the joint solve", FAIL,
+              "; ".join(joint.get("reasons", [])))
     errs = {e["camera"]: e for e in (d.get("reprojection_errors") or {}).get("per_camera", [])}
     for cam in d.get("cameras", []):
         cid = cam["id"]

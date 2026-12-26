@@ -137,7 +137,7 @@ class AprilTagBoard(Board):
             fast_paths: Use the bit-identical aprilgrid fast paths
                         (``detection.aprilgrid_fast``). Not part of the cache key.
             edge_views: The ``board.detection.edge_views`` block (fisheye edge views, see
-                        ``detection.fisheye_edge``); None or ``enabled: false`` = off.
+                        ``detection.fisheye_edge``); on only with ``enabled: true``.
             tag_decode: The ``board.detection.tag_decode`` options (``aprilgrid_fast.
                         TAG_DECODE_DEFAULTS``); auto by default (mid and segment quads in the
                         fisheye edge pass only). Each set option is in the cache key.
@@ -191,7 +191,7 @@ class AprilTagBoard(Board):
         self._detectors: dict = {}                   # large-image threshold -> detector
         self._edge = None
         self._edge_sig = None
-        if edge_views and edge_views.get("enabled"):
+        if edge_views and edge_views.get("enabled") is True:   # auto: fisheye_edge.two_pass decides
             from mvis.detection.fisheye_edge.runtime import EdgeViews
             self._edge = EdgeViews(edge_views)
             # until a loader resolves the cameras (prepare_edge_views), the key carries

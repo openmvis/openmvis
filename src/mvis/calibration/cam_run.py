@@ -481,9 +481,9 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
 
     # Resolve options: CLI flag overrides the config value (camera-only canonical).
     corner_mode = corner_subsample or getattr(config, "corner_subsample", "two_anti")
-    from mvis.detection.charuco_board import CharucoBoard
-    if isinstance(board, CharucoBoard):
-        corner_mode = "all"       # ChArUco ids are chessboard corners: nothing to thin
+    from mvis.detection.corner_subsample import single_point_board
+    if single_point_board(board):
+        corner_mode = "all"       # ChArUco / dot ids name single points: nothing to thin
     do_rerun_outliers = rerun_outliers or getattr(config, "rerun_outliers", False)
     do_rerun_viz = rerun_viz or getattr(config, "rerun_visualization", False)
     appendix_max_frames = getattr(getattr(config, "report", None), "appendix_max_frames", 0)
@@ -535,7 +535,8 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
 
     det_result, (result, elapsed, extras), cache_name = two_pass.detect_and_solve(
         board, config.board, detect, solve,
-        topics={c.camera_id: camera_name(c) for c in config.cameras})
+        topics={c.camera_id: camera_name(c) for c in config.cameras},
+        models=dist_models.values())
     all_frames = det_result.all_frames
     all_detection_images = det_result.detection_images
 
@@ -728,6 +729,10 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
         )
 
     logger.info(f"\nResults saved to {out_dir}/ as {run_id}.{{yaml,html,log}}")
+    if result.joint_solve:
+        logger.error("The joint multi-camera solve failed; the files are for diagnosis only: "
+                     + "; ".join(result.joint_solve["reasons"]))
+        return 1
     return 0
 
 

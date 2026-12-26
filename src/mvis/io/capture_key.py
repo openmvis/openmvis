@@ -30,8 +30,11 @@ __all__ = ["board_fingerprint", "board_signature", "capture_key"]
 
 
 def _scalars(board) -> list[tuple[str, object]]:
+    """The board's scalar attributes, less the output-only ones it names in
+    `_not_in_cache_key` (they don't change the detections)."""
+    skip = getattr(board, "_not_in_cache_key", ())
     return sorted((k, v) for k, v in vars(board).items()
-                  if isinstance(v, (int, float, str, bool)))
+                  if isinstance(v, (int, float, str, bool)) and k not in skip)
 
 
 def board_fingerprint(board) -> dict:

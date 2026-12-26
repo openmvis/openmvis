@@ -24,7 +24,7 @@ Pins, with p2 != 0 throughout (each would FAIL if p2 were silently dropped):
     FD check of the undistortion Newton Jacobian's p2 terms;
   * OmniRadtan: legacy 4-coeff input -> p2 = 0 with pixels identical to the old
     8-long cal_vec, >5 coeffs raise;
-  * camera-only synthetic end-to-end (initializer + the two-phase omni schedule)
+  * camera-only synthetic end-to-end (initializer + the Stage 2 omni schedule)
     recovering p2 and the principal point — and the same data solved with p2
     forced to 0 (the old model) biasing cx;
   * io: Kalibr camchain import -> export round trip keeps p2, legacy 4-coeff
@@ -217,11 +217,12 @@ def _solve_cam_only(board, frames, camera_configs=()):
 
 
 def test_cam_only_e2e_recovers_p2_and_principal_point(monkeypatch):
-    """Initializer (5-coeff omni grid) + phase 1 (distortion frozen) + phase 2
-    (xi frozen, k1/k2/p1/p2 free) on omni data with p2 = 4e-3. xi/fx/k stay
-    coupled (doc/investigation_omni_radtan.md), but p2 and cx are recovered,
-    and the old p2-less model fits worse. (How much the p2-less model biases cx
-    depends on the noise draw, so that is not asserted.)"""
+    """Initializer (5-coeff omni grid) + the Stage 2 schedule on omni data with p2 = 4e-3.
+    xi/fx/k stay coupled (doc/investigation_omni_radtan.md): xi is free, and these corners
+    (to about 70 deg) do not pin it. The normalized radius goes with 1 / (1 + xi),
+    so p2 goes with 1 + xi: it is compared at the true xi. cx is recovered, and the old p2-less model
+    fits worse. (How much the p2-less model biases cx depends on the noise draw, so that is
+    not asserted.)"""
     from mvis.detection.chessboard import Chessboard
     import mvis.calibration.optimizer as opt_mod
     board = Chessboard(7, 9, 0.04)
@@ -229,7 +230,7 @@ def test_cam_only_e2e_recovers_p2_and_principal_point(monkeypatch):
     r = _solve_cam_only(board, frames)
     cam = r.cameras[0]
     assert cam.distortion_model == "omni_radtan" and len(cam.distortion) == 5
-    p2 = float(cam.distortion[4])
+    p2 = float(cam.distortion[4]) * (1 + CAL9[4]) / (1 + float(cam.distortion[0]))
     assert abs(p2 - CAL9[8]) < 5e-4, f"p2 {p2:.5f}"
     err_cx = float(cam.intrinsics[2] - CAL9[2])
     assert abs(err_cx) < 0.15, f"cx err {err_cx:+.3f}"   # seeds 0/2: +0.02/+0.07
@@ -321,8 +322,10 @@ def test_wide_omni_xi_above_2_keeps_pass_2(caplog):
     """A wide omni lens (xi = 2.5, the top of the initializer's xi grid) used
     to trip the pass-2 guard (|xi| <= 2), and the whole rig reverted to pass 1.
     xi in [0, 5] is now accepted, so the outlier rerun is kept (stereo rig:
-    a single camera returns before pass 2). Seeded, so this pins only the
-    pass-2 guard (the unseeded rig is test_unseeded_omni_stereo_converges)."""
+    a single camera returns before pass 2). A config seed now only starts the
+    board poses and the kb4 fit, and these corners (to about 70 deg) do not pin
+    xi, so the solve may land below 2: the xi = 2.5 case is checked on the rule
+    itself, and the rig run pins that pass 2 is kept."""
     import logging
     from types import SimpleNamespace
     from mvis.calibration.pipeline_cam import CalibrationPipeline, PipelineConfig
@@ -343,9 +346,9 @@ def test_wide_omni_xi_above_2_keeps_pass_2(caplog):
         r = CalibrationPipeline(board, pc).run(frames, {0: _IMG, 1: _IMG})
     assert "Rerun cam" in caplog.text                       # pass 2 ran
     assert "Pass-2 sanity check failed" not in caplog.text  # ... and was kept
-    for cam in r.cameras:
-        assert float(cam.distortion[0]) > 2.0, cam.distortion
     assert r.overall_rms < 0.2, r.overall_rms
+    from mvis.core.camera_models import dist_sanity_issue
+    assert dist_sanity_issue("omni_radtan", cal[4:], 2.0, 70.0) is None
 
 
 def test_pipeline_legacy_4_value_omni_seed_gets_p2():

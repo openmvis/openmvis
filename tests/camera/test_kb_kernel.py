@@ -379,7 +379,7 @@ def test_reports_name_kb4_coefficients():
 
 # ── regression stats (mvis.regression.cam_stats, read by the camera-only gate) ──
 
-def _write_run(monkeypatch, tmp_path, dataset, model, dist):
+def _write_run(monkeypatch, tmp_path, dataset, model, dist, **extra):
     from mvis.regression import cam_stats
     from mvis.regression.manifest import RunSpec
     monkeypatch.setattr(cam_stats, "RESULTS_ROOT", tmp_path)
@@ -391,7 +391,7 @@ def _write_run(monkeypatch, tmp_path, dataset, model, dist):
                       distortion=dict(model=model, coeffs=[float(c) for c in dist]))],
         reprojection_errors=dict(overall_rms=0.07, per_camera=[dict(
             camera=0, rms=0.07, median=0.06, p90=0.1, p95=0.12, max=0.3,
-            num_observations=100)]))))
+            num_observations=100)]), **extra)))
     return cam_stats.collect_stats(run)
 
 
@@ -407,6 +407,14 @@ def test_regression_health(monkeypatch, tmp_path, model, dist, tag, msg):
     pc = _write_run(monkeypatch, tmp_path, "ds", model, dist)["per_camera"][0]
     assert pc["health"] == tag, (model, dist, pc["health_msg"])
     assert msg in pc["health_msg"]
+
+
+def test_regression_health_judges_the_omni_curve_over_the_seen_angles(monkeypatch, tmp_path):
+    for i, (dist, tag) in enumerate([([1.8, -0.4, 4.66, 0, 0], "ok"), ([1.4, -0.9, 0.1, 0, 0], "dist_blown")]):
+        pc = _write_run(monkeypatch, tmp_path / str(i), "ds", "omni_radtan", dist, corner_accounting=dict(
+            per_camera=[dict(camera=0, max_theta_used_deg=90.0)]))["per_camera"][0]
+        assert pc["health"] == tag, pc["health_msg"]
+    assert "stops rising" in pc["health_msg"]
 
 
 def test_regression_stats_keep_every_distortion_coefficient(monkeypatch, tmp_path):

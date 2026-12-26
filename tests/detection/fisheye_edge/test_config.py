@@ -37,8 +37,8 @@ def _eq(fov_deg, W, H, r=None):
 
 def test_off_by_default():
     cfg = C.load(None)
-    assert cfg["enabled"] is False and not C.any_enabled(cfg, 2)
-    assert C.load({"preset": "l2pro"})["enabled"] is False          # a preset alone does not turn it on
+    assert cfg["enabled"] == "auto" and not C.any_enabled(cfg, 2)    # auto: the camera-only two-pass decides
+    assert C.load({"preset": "l2pro"})["enabled"] == "auto"          # a preset alone does not force it on
     assert C.any_enabled(C.load({"enabled": True}), 1)
 
 

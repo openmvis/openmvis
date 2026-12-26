@@ -187,10 +187,16 @@ def test_k_cal_vec_dims():
                                   intr + [1, .1, .2, .01, 0.0])
     np.testing.assert_array_equal(k_cal_vec("fov", intr, [0.9]),
                                   intr + [0.9, 0.0, 0.0, 0.0])
-    # legacy: radtan's OpenCV k3 tail is cut as the old Vector8 did (warned)
-    with pytest.warns(UserWarning, match="radtan"):
-        np.testing.assert_array_equal(k_cal_vec("radtan", intr, [1, 2, 3, 4, 5]),
+    # radtan's OpenCV tail: a rational k4..k6 tail is cut (warned); k3 alone refits k1, k2
+    with pytest.warns(UserWarning, match="dropping"):
+        np.testing.assert_array_equal(k_cal_vec("radtan", intr, [1, 2, 3, 4, 5, 6]),
                                       intr + [1, 2, 3, 4])
+    np.testing.assert_array_equal(k_cal_vec("radtan", intr, [0.1, 0.0, 3, 4, 0, 0, 0, 0]),
+                                  intr + [0.1, 0.0, 3, 4])      # zero tail: plain cut, no warning
+    with pytest.warns(UserWarning, match="refit"):
+        v = k_cal_vec("radtan", intr, [-0.3, 0.1, 3, 4, -0.05, 0, 0, 0])
+    assert list(v[6:]) == [3, 4] and list(v[4:6]) != [-0.3, 0.1]  # p1, p2 kept; k1, k2 refit
+
     np.testing.assert_array_equal(k_cal_vec("double_sphere", intr, [-0.2, 0.6, 0, 0]),
                                   intr + [-0.2, 0.6, 0.0, 0.0])   # zero-padded ds ok
     # every other model: a non-zero extra coefficient raises, never cut
@@ -362,3 +368,15 @@ def test_regenerate_html_cal3_only_for_gtsam_models():
     out = _build_calibrations(CalibrationResult(cameras=cams))
     assert isinstance(out[0], gtsam.Cal3DS2) and isinstance(out[1], gtsam.Cal3Fisheye)
     assert 2 not in out                                 # not faked as Cal3Fisheye
+
+
+def test_refit_k3_beats_the_cut():
+    from mvis.core.camera_models import refit_k3
+    k1, k2, k3 = -0.3, 0.1, -0.05
+    r = np.linspace(0, 1, 101)
+    full = k1 * r**3 + k2 * r**5 + k3 * r**7
+    a1, a2 = refit_k3(k1, k2, k3)
+    err_refit = np.abs(a1 * r**3 + a2 * r**5 - full).max()
+    err_cut = np.abs(k1 * r**3 + k2 * r**5 - full).max()
+    assert err_refit < 0.2 * err_cut
+    assert refit_k3(k1, k2, 0.0) == pytest.approx((k1, k2), abs=1e-12)

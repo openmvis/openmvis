@@ -23,7 +23,9 @@ bags it converged to a non-canonical basin in the DS parameter-equivalence
 class (positive xi, fx ~2× larger than Usenko 2018 paper). Cross-bag
 stddev was 5–29 % on the same camera.
 
-Fix (now `omni_schedule.solve_phased`, used by pipeline Stage 2 and `mvis cam`):
+Fix (`omni_schedule.solve_phased`, used by pipeline Stage 2 and `mvis cam`; since 2026-12 the
+solve starts from a kb4 fit, which picks the side of xi = 0 (tests/calibration/test_kb4_start.py),
+and these two phases are its fallback and the route of a start given by the user):
 - Phase 1: freeze (xi, alpha) at canonical Usenko init [-0.2, 0.6]; let
   fx/fy/cx/cy + board poses settle.
 - Phase 2: warm-start from Phase 1, unfreeze all params for refinement.
@@ -79,10 +81,9 @@ def test_ds_initializer_default_is_canonical_basin():
 # ----- Two-phase invocation (omni_schedule.solve_phased since G1) -----
 
 def test_pipeline_and_cli_route_double_sphere_through_solve_phased():
-    """Pipeline Stage 2 and `mvis cam` MUST give double_sphere the two-phase
-    schedule: P1 frozen distortion, P2 all free, warm-started from P1. The
-    schedule itself (call order, options, warm start) is tested in
-    tests/calibration/test_solve_phased.py."""
+    """Pipeline Stage 2 and `mvis cam` MUST give double_sphere the schedule of
+    omni_schedule. Its steps are tested in tests/calibration/test_kb4_start.py
+    (kb4 start) and test_solve_phased.py (the two phases)."""
     from mvis.calibration import omni_schedule
     from mvis.calibration import pipeline_cam
     import mvis.cli.main as cli

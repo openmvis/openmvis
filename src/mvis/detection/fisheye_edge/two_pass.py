@@ -15,14 +15,16 @@
 #
 # SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
 # SPDX-License-Identifier: GPL-3.0-only
-"""Camera-only two-pass edge views (`edge_views.two_pass`).
+"""Camera-only two-pass edge views (`edge_views.two_pass`), on by default.
 
 A plain pass (no edge views) is detected and solved; the edge pass then renders its views
 from the solved models of the cameras that need them, so it needs no initial model and
 `choose.board_fit: auto` turns on there. `auto` picks the fisheye cameras whose solved model
 spans more than TWO_PASS_FOV_DEG across the frame corners; `true` takes every fisheye
 camera. Cameras with an explicit edge-view model always take the edge pass with that model.
-Pinhole-step models (radtan, fov) never do. cam-IMU runs do not use this module.
+Pinhole-step models (radtan, fov) never do. An `equidistant` camera's edge pass is solved
+without the corners past EQUIDISTANT_MAX_DEG. `edge_views.enabled: false` turns it off. cam-IMU
+runs do not use this module.
 """
 from __future__ import annotations
 
@@ -38,12 +40,15 @@ from mvis.detection.fisheye_edge.projection import N_DIST
 logger = logging.getLogger("mvis.detection.fisheye_edge")
 
 TWO_PASS_FOV_DEG = 140.0          # auto: edge pass for a solved full FOV above this
+# equidistant (gtsam Cal3Fisheye) has no pixel at or past 90 deg: such a corner costs nothing, then its full
+# error once a step moves it inside. The cost jumps, LM rejects the step and stalls (TUM-VI fx 382 -> 397).
+EQUIDISTANT_MAX_DEG = 88.0
 PLAIN = "detections_plain.json"
 FINAL = "detections.json"
 
 
 def mode(edge_block: dict | None) -> str:
-    """'off' (no block, enabled false or two_pass false) | 'auto' | 'on'."""
+    """'off' (enabled false or two_pass false) | 'auto' (the default) | 'on'."""
     cfg = C.load(edge_block)
     tp = cfg.get("two_pass", "auto")
     if tp != "auto" and not isinstance(tp, bool):
@@ -108,40 +113,77 @@ def edge_models(cameras, image_sizes: dict, m: str, cfg: dict, topics=None,
     return out
 
 
+def drop_past_equidistant(det, cameras, log=logger.info) -> None:
+    """Take the corners past EQUIDISTANT_MAX_DEG, under the solved `cameras`, out of the frames of the
+    equidistant ones. The frames themselves and the saved detections stay complete."""
+    for cam in cameras:
+        if str(cam.distortion_model).lower() != "equidistant":
+            continue
+        model = FisheyeModel("equidistant", [*cam.intrinsics, *cam.distortion[:N_DIST["equidistant"]]])
+        n = 0
+        for f in det.all_frames_full_rate.get(cam.camera_id, []):     # all_frames holds the same objects
+            if not f.observations:
+                continue
+            rays, ok = model.unproject(np.asarray([o.pixel for o in f.observations], float))
+            keep = ok & (rays[:, 2] > np.cos(np.radians(EQUIDISTANT_MAX_DEG)))
+            n += int((~keep).sum())
+            f.observations = [o for o, k in zip(f.observations, keep) if k]
+        if n:
+            log(f"two-pass cam {cam.camera_id}: {n} corners past {EQUIDISTANT_MAX_DEG:.0f} deg left out, "
+                f"equidistant cannot use them; kb4 can")
+
+
 def _corners(det, cid) -> int:
     return sum(len(f.observations) for f in (det.all_frames_full_rate or {}).get(cid, []))
 
 
-def detect_and_solve(board, board_cfg, detect, solve, topics=None, log=logger.info):
+def _may_need_edge(board, cfg: dict, models) -> bool:
+    """With `enabled: auto`, whether the run can end in an edge pass: an AprilGrid seen by a
+    camera with a fisheye model, or with an explicit edge-view model. Else it is one plain pass,
+    as with edge views off."""
+    fisheye = any(str(m).lower() in SUPPORTED and str(m).lower() not in PINHOLE_STEP
+                  for m in models or ())
+    explicit = any(((b or {}).get("model") or {}).get("type")
+                   for b in (cfg.get("defaults"), *(cfg.get("cameras") or {}).values()))
+    return hasattr(board, "edge_views") and (cfg.get("enabled") is True or fisheye or explicit)
+
+
+def detect_and_solve(board, board_cfg, detect, solve, topics=None, log=logger.info, models=None):
     """Detect and solve one camera-only run; returns (detection, solve result, cache name).
 
     `detect(board, cache_name, edge_models)` -> DetectionResult and `solve(detection,
     board)` -> (result or None, elapsed, extras) come from the caller; `topics` = {camera
-    id: name} for the `cameras:` keys. Without edge views (or two_pass false) this is one
-    pass, as before."""
-    ev = getattr(board, "edge_views", None)
-    m = mode(ev.block) if ev is not None else "off"
-    if m == "off":
+    id: name} for the `cameras:` keys, `models` = the cameras' configured model names. With
+    edge views off, or with nothing that could need them, this is one pass."""
+    dc = getattr(board_cfg, "detection", None)
+    block = getattr(dc, "edge_views", None) or {}
+    m, cfg = mode(block), C.load(block)
+    if m == "off" or not _may_need_edge(board, cfg, models):
         det = detect(board, FINAL, None)
         return det, solve(det, board), FINAL
     from mvis.detection.board_factory import create_board
-    dc = board_cfg.detection
-    plain = create_board(dataclasses.replace(board_cfg, detection=dataclasses.replace(
-        dc, edge_views={**dc.edge_views, "enabled": False})))
+
+    def with_edge(on: bool):
+        if (board.edge_views is not None) == on:
+            return board
+        return create_board(dataclasses.replace(board_cfg, detection=dataclasses.replace(
+            dc, edge_views={**block, "enabled": on})))
+    plain, edge = with_edge(False), with_edge(True)
     log("two-pass: plain pass")
     det1 = detect(plain, PLAIN, None)
     res1 = solve(det1, plain)
     if res1[0] is None:
         return det1, res1, PLAIN
-    em = edge_models(res1[0].cameras, det1.image_sizes, m, ev.cfg, topics, log,
+    em = edge_models(res1[0].cameras, det1.image_sizes, m, cfg, topics, log,
                      det1.all_frames_full_rate)
     if not em:
         return det1, res1, PLAIN
     log(f"two-pass: edge pass for cameras {sorted(em)}")
-    det2 = detect(board, FINAL, em)
+    det2 = detect(edge, FINAL, em)
     for cid in sorted(em):
         log(f"two-pass cam {cid}: {_corners(det1, cid)} plain -> {_corners(det2, cid)} edge corners")
-    res2 = solve(det2, board)
+    drop_past_equidistant(det2, [c for c in res1[0].cameras if c.camera_id in em], log)
+    res2 = solve(det2, edge)
     if res2[0] is None:
         log("two-pass: edge-pass solve failed, keeping the plain pass")
         return det1, res1, PLAIN

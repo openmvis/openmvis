@@ -281,6 +281,8 @@ class Initializer:
                     tag_col = tag_id % board_cols
                     corner_row = tag_row * 2 + (1 if corner_idx >= 2 else 0)
                     corner_col = tag_col * 2 + (1 if corner_idx in (1, 2) else 0)
+                elif hasattr(self._board, "grid_rc"):   # dot board: columns zigzag in id
+                    corner_row, corner_col = self._board.grid_rc(obs.point_id)
                 else:
                     corner_row = obs.point_id // board_cols
                     corner_col = obs.point_id % board_cols
@@ -462,8 +464,8 @@ class Initializer:
                             # transformFrom. (transformTo, used until #26, scored
                             # every xi on inverted poses, ~250 px at every xi.)
                             # A wide lens can still pick a low xi here (a 180-deg lens:
-                            # xi = 1 for a 2.2 fit); omni_schedule's P1 moves
-                            # it, in the pipeline and in `mvis cam` alike.
+                            # xi = 1 for a 2.2 fit); omni_schedule looks for
+                            # xi again, in the pipeline and in `mvis cam` alike.
                             p_cam = pose.transformFrom(gtsam.Point3(*pt_3d))
                             px, _, _ = project_omni_radtan(
                                 np.asarray(p_cam, dtype=np.float64),
@@ -887,6 +889,7 @@ class Initializer:
                     with unreliable tracking
         """
         from mvis.calibration.pose_alignment import align_cameras
+        from mvis.calibration.rig_links import link_parents
 
         # Build trajectories: filter out None poses
         trajectories = {}
@@ -902,10 +905,21 @@ class Initializer:
                 trajectories[cam_id] = poses
                 timestamps[cam_id] = ts
 
-        results = align_cameras(trajectories, timestamps, reference_camera,
+        # A synchronized camera that hardly ever sees the board with the reference is aligned to
+        # the camera it does share views with, and its pose chained from there.
+        parents = link_parents(timestamps, reference_camera, 0.008) if skip_temporal else {}
+        chained = [c for c, p in parents.items() if p != reference_camera]        # parents come first
+        direct = {c: v for c, v in trajectories.items() if c not in chained}
+        results = align_cameras(direct, timestamps, reference_camera,
                                  all_frames=all_frames,
                                  image_sizes=image_sizes,
                                  skip_temporal=skip_temporal)
+        for c in chained:
+            p = parents[c]
+            logger.info(f"Camera {c}: few views shared with the reference; aligned through camera {p}")
+            dt, T_c_p, outliers = align_cameras({p: trajectories[p], c: trajectories[c]}, timestamps, p,
+                                                skip_temporal=True)[c]
+            results[c] = (dt, T_c_p.compose(results[p][1]), outliers)
 
         extrinsics = {}
         time_offsets = {}
@@ -1031,6 +1045,51 @@ def _bearing_points(img_pts, K, dist_coeffs, distortion_model):
     return xy[keep].astype(np.float64), keep
 
 
+def _rays(img_pts, K, dist_coeffs, distortion_model):
+    """Pixels -> unit viewing rays (N,3), also past 90 deg off-axis (the model kernels, not
+    `CameraModel.unproject`, which has no z-depth there); NaN rows where the model has none."""
+    from mvis.calibration.factors import custom_projections as cp
+    f = {"double_sphere": cp.unproject_double_sphere, "eucm": cp.unproject_eucm,
+         "ucm": cp.unproject_ucm, "fov": cp.unproject_fov, "omni_radtan": cp.unproject_omni_radtan,
+         "kb4": cp.unproject_kb, "equidistant": cp.unproject_kb}[distortion_model]
+    cal = _full_cal_vec(K, dist_coeffs)
+    out = np.full((len(img_pts), 3), np.nan)
+    for j, px in enumerate(np.asarray(img_pts, np.float64).reshape(-1, 2)):
+        v = f(px, cal)
+        if v is not None and np.isfinite(v).all() and np.linalg.norm(v) > 0:
+            out[j] = np.asarray(v, float) / np.linalg.norm(v)
+    return out
+
+
+def _turned_points(img_pts, K, dist_coeffs, distortion_model):
+    """The normalized-plane points of a view turned so the board's mean ray is its axis.
+    Returns (points (M,2), keep (N,), R camera -> turned), or None. A board near the edge of a
+    very wide lens has most rays past _MAX_PNP_RAY_DEG on the camera's own plane; turned, they
+    sit near the centre. The same cap applies in the turned view."""
+    v = _rays(img_pts, K, dist_coeffs, distortion_model)
+    ok = np.isfinite(v).all(1)
+    if not ok.any():
+        return None
+    z = v[ok].mean(0)
+    if np.linalg.norm(z) < 1e-6:
+        return None
+    z /= np.linalg.norm(z)
+    x = np.cross([0.0, 1.0, 0.0] if abs(z[1]) < 0.9 else [1.0, 0.0, 0.0], z)
+    x /= np.linalg.norm(x)
+    R = np.stack([x, np.cross(z, x), z])
+    w = np.where(ok[:, None], v, 0.0) @ R.T
+    keep = ok & (w[:, 2] > np.cos(np.deg2rad(_MAX_PNP_RAY_DEG)))
+    return (w[keep, :2] / w[keep, 2:]).astype(np.float64), keep, R
+
+
+def _to_camera(r, t, R):
+    """A pose solved in the turned view (R: camera -> turned) back in the camera frame."""
+    if R is None:
+        return r, t
+    rc, _ = cv2.Rodrigues(R.T @ cv2.Rodrigues(r)[0])
+    return rc, R.T @ np.asarray(t, float).reshape(3, 1)
+
+
 def _model_project(p_cam, K, dist_coeffs, distortion_model):
     """Camera-frame points (N,3) -> pixels (N,2) with the true model; NaN where a point has no valid
     forward projection under that model."""
@@ -1039,12 +1098,13 @@ def _model_project(p_cam, K, dist_coeffs, distortion_model):
     return np.array([cam.project(p) for p in p_cam]).reshape(-1, 2)
 
 
-def _best_planar_pose(obj_pts, img_pts, img_norm, cands, K, dist_coeffs, distortion_model):
+def _best_planar_pose(obj_pts, img_pts, img_norm, cands, K, dist_coeffs, distortion_model, R=None):
     """Pick the board pose with the lowest median TRUE-model pixel error among `cands` [(rvec, tvec)]
     and both IPPE planar solutions (each refined with ITERATIVE on the normalized points). A
     candidate must be finite and have a valid forward projection under the model for >= 90% of the
     board; only those points are scored. Earlier candidates win ties. Returns (rvec, tvec, median
-    pixel error), or (None, None, inf)."""
+    pixel error), or (None, None, inf). With R (camera -> turned view), `img_norm` and `cands` are in
+    the turned view and the pose returned is in the camera frame."""
     cands = list(cands)
     try:
         _, rvs, tvs, _ = cv2.solvePnPGeneric(
@@ -1063,8 +1123,9 @@ def _best_planar_pose(obj_pts, img_pts, img_norm, cands, K, dist_coeffs, distort
     for r, t in cands:
         if not (np.isfinite(r).all() and np.isfinite(t).all()):
             continue
-        R, _ = cv2.Rodrigues(r)
-        p_cam = obj_pts @ R.T + t.reshape(1, 3)
+        r, t = _to_camera(r, t, R)
+        Rb, _ = cv2.Rodrigues(r)
+        p_cam = obj_pts @ Rb.T + t.reshape(1, 3)
         e = np.linalg.norm(_model_project(p_cam, K, dist_coeffs, distortion_model) - img_pts, axis=1)
         if np.isfinite(e).mean() < 0.9:
             continue
@@ -1080,12 +1141,31 @@ def board_pose_pnp(obj_pts, img_pts, K, dist_coeffs, distortion_model, pnp_flag,
     camera-only initializer (in-process and worker) and the cam-IMU `pnp_pose_track`: PnP on the
     model's rays with pixels that have no ray dropped together with their board points, RANSAC
     plus the planar IPPE candidates, the best by true-model pixel error, then the pixel gate
-    (`max_reprojection_px` > 0) on that pose over all kept corners.
+    (`max_reprojection_px` > 0) on that pose over all kept corners. A view that gets no pose
+    so (too few rays inside _MAX_PNP_RAY_DEG, or none passes the gate) is solved again turned
+    so the board's mean ray is the axis (`_turned_points`), when that keeps more corners: a board
+    near the edge of a lens over 160 deg. Views that get a pose the first way are not changed.
     Returns (rvec, tvec, corners used), or None."""
+    def gate(pose):
+        return pose[0] is not None and not (max_reprojection_px > 0 and pose[2] > max_reprojection_px)
+
     img_norm, keep = _bearing_points(img_pts, K, dist_coeffs, distortion_model)
-    if keep.sum() < min_rays:
+    if keep.sum() >= min_rays:
+        pose = _plane_pose(obj_pts[keep], img_pts[keep], img_norm, K, dist_coeffs, distortion_model, pnp_flag)
+        if gate(pose):
+            return pose[0], pose[1], int(keep.sum())
+    turned = _turned_points(img_pts, K, dist_coeffs, distortion_model)
+    # only when the cap cost corners: a view that fails with all of them in has no other help here
+    if turned is None or turned[1].sum() < min_rays or turned[1].sum() <= keep.sum():
         return None
-    obj_pts, img_pts = obj_pts[keep], img_pts[keep]
+    img_norm, keep, R = turned
+    pose = _plane_pose(obj_pts[keep], img_pts[keep], img_norm, K, dist_coeffs, distortion_model, pnp_flag, R)
+    return (pose[0], pose[1], int(keep.sum())) if gate(pose) else None
+
+
+def _plane_pose(obj_pts, img_pts, img_norm, K, dist_coeffs, distortion_model, pnp_flag, R=None):
+    """PnP on normalized-plane points (in the turned view when R is given): (rvec, tvec, median
+    true-model pixel error) in the camera frame, or (None, None, inf)."""
     # the RANSAC threshold is in normalized units here, not pixels
     f_mean = 0.5 * (float(K[0, 0]) + float(K[1, 1]))
     thresh = _RANSAC_PX / max(f_mean, 1e-9)
@@ -1106,7 +1186,7 @@ def board_pose_pnp(obj_pts, img_pts, K, dist_coeffs, distortion_model, pnp_flag,
         except cv2.error:
             pass
     rvec, tvec, median_px = _best_planar_pose(
-        obj_pts, img_pts, img_norm, cands, K, dist_coeffs, distortion_model)
+        obj_pts, img_pts, img_norm, cands, K, dist_coeffs, distortion_model, R)
     if pnp_flag != cv2.SOLVEPNP_IPPE and not median_px <= _RANSAC_PX:
         # Nothing fits: ITERATIVE RANSAC can settle on the wrong planar branch and the full-set IPPE
         # candidates don't tolerate outliers, so try the robust planar solve. Only then: as a
@@ -1117,9 +1197,7 @@ def board_pose_pnp(obj_pts, img_pts, K, dist_coeffs, distortion_model, pnp_flag,
                                                iterationsCount=100, flags=cv2.SOLVEPNP_IPPE)
             if ok:
                 rvec, tvec, median_px = _best_planar_pose(
-                    obj_pts, img_pts, img_norm, [*cands, (rv, tv)], K, dist_coeffs, distortion_model)
+                    obj_pts, img_pts, img_norm, [*cands, (rv, tv)], K, dist_coeffs, distortion_model, R)
         except cv2.error:
             pass
-    if rvec is None or (max_reprojection_px > 0 and median_px > max_reprojection_px):
-        return None
-    return rvec, tvec, int(keep.sum())
+    return rvec, tvec, median_px

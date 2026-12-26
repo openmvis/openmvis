@@ -22,8 +22,10 @@ Keys are merged in this order (later wins): DEFAULTS < preset < the user's block
 camera, `defaults` < `cameras[<key>]`, where the key can be the camera index (0, "0"), the
 topic ("/cam0") or its first path part ("cam0"). Every derived value has an absolute override
 (`native.lit`, `views.size`, `views.focal`, `views.gate_size`, `choose.confirm_px`,
-`choose.centre_px`), which wins. Edge views run only with the top-level `enabled: true`;
-a camera's own `enabled: false` gives that camera plain AprilTagBoard detection.
+`choose.centre_px`), which wins. The top-level `enabled` is auto | true | false. `auto` (the
+default) belongs to the camera-only two-pass, which turns edge views on for fisheye cameras
+that solve to over 140 deg; everywhere else (cam-IMU) edge views run only with `true`. A
+camera's own `enabled: false` gives that camera plain AprilTagBoard detection.
 """
 from __future__ import annotations
 
@@ -45,7 +47,7 @@ from mvis.detection.fisheye_edge.views import layout
 CODE_VERSION = "mvis.fisheye_edge/5"
 
 DEFAULTS: dict = {
-    "enabled": False,
+    "enabled": "auto",
     "preset": None,
     # camera-only runs (fisheye_edge.two_pass): auto = plain pass, solve, then an edge pass
     # for fisheye cameras whose solved FOV is over 140 deg; true = for every fisheye
@@ -183,7 +185,7 @@ def preset_doc(name_or_path: str) -> dict:
 
 
 def load(block: dict | None) -> dict:
-    """Full edge config from the `edge_views:` block (None or {} = DEFAULTS, i.e. off)."""
+    """Full edge config from the `edge_views:` block (None or {} = DEFAULTS)."""
     block = block or {}
     cfg = DEFAULTS
     if block.get("preset"):
@@ -253,8 +255,8 @@ def unmatched_camera_keys(cfg: dict, n_cams: int, topics=None) -> list:
 
 
 def any_enabled(cfg: dict, n_cams: int, topics=None) -> bool:
-    """Edge views on (top-level `enabled`) for at least one of the n cameras."""
-    if not cfg.get("enabled"):
+    """Edge views on (top-level `enabled: true`) for at least one of the n cameras."""
+    if cfg.get("enabled") is not True:
         return False
     topics = list(topics or []) + [None] * n_cams
     return any(camera_block(cfg, i, topics[i]).get("enabled", True) for i in range(n_cams))

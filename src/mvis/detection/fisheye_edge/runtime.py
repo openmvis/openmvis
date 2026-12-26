@@ -72,7 +72,7 @@ class EdgeViews:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.cfg.get("enabled"))
+        return self.cfg.get("enabled") is True
 
     @property
     def runtime(self) -> dict:

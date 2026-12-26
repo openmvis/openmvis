@@ -25,7 +25,8 @@ from mvis.detection.fisheye_edge.model import SUPPORTED
 from mvis.detection.fisheye_edge.projection import N_DIST
 
 
-def check_detection(det, board_type: str = "apriltag", topics=None, init_models=None) -> list:
+def check_detection(det, board_type: str = "apriltag", topics=None, init_models=None,
+                    camera_only: bool = False) -> list:
     """[(status, id, message)] with status 'fail' | 'warn'. `det` is a DetectionConfig;
     `topics` (camera names in camera order) enables the unmatched-key check, `init_models`
     (per camera {type, params} or None; None for the list = unknown) the `source: init` check."""
@@ -61,7 +62,12 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
     if not _tri(cfg.get("two_pass")):
         out.append(("fail", "board.detection.edge_views.two_pass",
                     f"two_pass {cfg.get('two_pass')!r} must be auto, true or false"))
-    if not cfg.get("enabled"):
+    on = cfg.get("enabled")
+    if not _tri(on):
+        return out + [("fail", "board.detection.edge_views.enabled",
+                       f"enabled {on!r} must be auto, true or false")]
+    auto = on == "auto" and camera_only      # the two-pass decides per camera
+    if on is not True and not (auto and board_type == "apriltag"):
         if set(ev) - {"enabled"}:
             out.append(("warn", "board.detection.edge_views",
                         "edge_views settings given but enabled is not true: edge views are off"))
@@ -69,7 +75,7 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
     if board_type != "apriltag":
         out.append(("fail", "board.detection.edge_views",
                     f"edge views need board_type apriltag, not {board_type!r}"))
-    if lit is not None:
+    if lit is not None and not auto:
         out.append(("warn", "board.detection.large_image_threshold",
                     "with edge views on, the native passes use edge_views native.lit/lit_rel; "
                     "large_image_threshold applies only to cameras with edge views off"))

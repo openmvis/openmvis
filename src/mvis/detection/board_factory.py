@@ -85,6 +85,16 @@ def create_board(config: BoardConfig) -> Board:
             legacy_pattern=config.charuco_legacy,
             refine=config.charuco_refine,
         )
+    elif config.board_type == "dotboard":
+        from mvis.detection.dot_board import DotBoard
+
+        # OpenCV asymmetric circles grid: rows of `cols` dots, square_size = OpenCV's spacing
+        return DotBoard(
+            rows=config.rows,
+            cols=config.cols,
+            square_size=config.square_size,
+            dot_diameter=config.dot_diameter,
+        )
     elif config.board_type == "aruco_features":
         # ArUco tags as geometry-free features (tags on several boards at
         # unknown poses) — for feature-mode (target-free) calibration only.

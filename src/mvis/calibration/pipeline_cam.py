@@ -44,11 +44,13 @@ from mvis.calibration.optimizer import Optimizer, OptimizerOptions
 from mvis.calibration.omni_schedule import (
     PHASED_MODELS, poses_by_frame, solve_phased)
 from mvis.calibration.pose_alignment import _BOARD_RANGE
-from mvis.io.frame_selector import nearest_ref
+from mvis.calibration.rig_links import cut_off, joint_solve_report, link_parents, n_shared, rig_nodes
+from mvis.io.frame_selector import nearest_ref, streams_synced
 from mvis.calibration.lm_params import LM_LAMBDA_LOWER_DEFAULT, LM_LAMBDA_UPPER_DEFAULT
 from mvis.core import shutter
-from mvis.core.camera_models import (UCM_ALPHA_RANGE, canonical_dist, default_dist,
-                                     KB_THETA_MODELS, dist_sanity_issue, n_dist)
+from mvis.core.camera_models import (DIST_NAMES, UCM_ALPHA_RANGE, canonical_dist,
+                                     default_dist, held_dist, KB_THETA_MODELS,
+                                     dist_sanity_issue, n_dist)
 from mvis.core.timing import Timer
 from mvis.core.types import CalibrationResult, FrameObservations
 
@@ -61,9 +63,11 @@ logger = logging.getLogger(__name__)
 _SANITY_FX_MIN = 1.0                   # px; fx must be positive
 _SANITY_FX_FY_MAX_ASYM = 0.30          # |fx - fy| / max(fx, fy)
 _SANITY_DISTORTION_MAX_ABS = 2.0       # any |dist_coeff| above this is bogus
-                                       # (omni xi: [0, 5]; ucm alpha: [0, 1); see
+                                       # (omni: xi in [0, 5] and a rising curve;
+                                       # ucm alpha: [0, 1); see
                                        # camera_models.dist_sanity_issue)
 _SANITY_P95_REGRESSION = 1.5           # pass-2 P95 > 1.5× pass-1 P95 on any cam
+_MIN_POSED_FRAMES = 3                  # fewer board views than this: warn, the lens is not settled
 
 
 _DIVERGED_MIN_VALID = 0.9    # fraction of a frame's corners a sane pose must project
@@ -203,6 +207,19 @@ def _fallback_dist(dm: str) -> np.ndarray:
     pinhole that drops every ray past 90 deg — it takes its registry default."""
     d0 = default_dist(dm) if dm == "ucm" else [0.0] * n_dist(dm)
     return np.array(d0 + [0.0] * max(0, 4 - len(d0)))
+
+
+def _held_distortion(config, models) -> dict:
+    """cam_id -> held distortion indices from estimate.camera.distortion: the
+    camera's own `estimate:` wins over the rig-wide one; cameras holding none are left out."""
+    rig = getattr(getattr(getattr(config, "estimate", None), "camera", None), "distortion", None)
+    out = {}
+    for c in config.cameras:
+        own = getattr(getattr(c, "estimate", None), "distortion", None)
+        idx = held_dist(models.get(c.camera_id, c.distortion_model), rig if own is None else own)
+        if idx:
+            out[c.camera_id] = idx
+    return out
 
 
 def _log_kb_valid_domain(result, image_sizes) -> None:
@@ -353,8 +370,9 @@ def _pass2_is_pathological(pass1: CalibrationResult,
             )
             return True
         # per-model rule shared with the regression health check
+        seen = ((pass2.corner_accounting or {}).get(cam.camera_id) or {}).get("max_theta_used_deg")
         issue = dist_sanity_issue(cam.distortion_model, cam.distortion,
-                                  _SANITY_DISTORTION_MAX_ABS)
+                                  _SANITY_DISTORTION_MAX_ABS, seen)
         if issue is not None:
             i, reason = issue
             if reason is None:
@@ -534,6 +552,9 @@ class PipelineConfig:
 
     # Diagnostic: freeze intrinsics for these cameras during joint optimization
     frozen_intrinsics_cameras: set = None
+    # estimate.camera.distortion: cam_id -> distortion indices held at their seed
+    # (cameras[i].initial_distortion, else the model's zero / default seed)
+    held_distortion: dict = None
     # Diagnostic: freeze RS readout at Stage 2 value for these cameras
     freeze_rs_cameras: set = None
 
@@ -600,6 +621,7 @@ class PipelineConfig:
             # the `mvis cam` CLI path; scripts/run_calibration.py silently solved a
             # flat board until 2026-11-01)
             board_heights=bool(getattr(opt, "optimize_board_points", False)),
+            held_distortion=_held_distortion(config, dist),
             verbose=verbose,
         )
 
@@ -746,6 +768,8 @@ class CalibrationPipeline:
         from mvis.calibration.selection_ledger import SelectionLedger
         self.ledger = ledger if ledger is not None else SelectionLedger()
         self._nonref_synced: dict[int, bool] = {}   # stage4_entry sync verdict per camera
+        self._own_instants = False   # synced rig with too few shared views: every instant has its pose
+        self._rate_frames: dict = {}                # run()'s frames before the diversity selection
 
     def _sync_pose_identity(self, all_frames, state, where: str) -> None:
         """2c-9 shadow half: after a stage that rewrites state.board_poses,
@@ -772,8 +796,11 @@ class CalibrationPipeline:
         apart. Per-camera gates (min-tag, PnP, outlier rejection) can drop a
         ref frame while keeping its co-frames, which strands them.
 
-        A camera that would lose more than half its frames at Stage 4 entry
-        (an unsynchronized rig) is left alone. That verdict is taken once, at
+        A camera that would lose more than half its frames at Stage 4 entry is
+        left alone when its stamps do not match the rig's (an unsynchronized rig).
+        When they do match, the cameras only rarely see the board together: every
+        camera then keeps all its frames, and `_stage4_joint_optimize` gives the
+        instants without a ref frame a pose of their own. That verdict is taken once, at
         ``stage4_entry``, and reused at later stages: after Stage 4 the pipeline
         itself removes ref frames (diverged poses, residual outliers, the
         Stage 5 gates), so "most co-frames lost their ref" then says nothing
@@ -788,6 +815,9 @@ class CalibrationPipeline:
         # cid -> True when the camera was paired at stage4_entry (synced)
         if stage == "stage4_entry":
             self._nonref_synced = {}
+            self._own_instants = self._few_shared_views(frames, poses, ref_cam)
+        if self._own_instants:
+            return frames, poses
         synced_verdict = (None if stage == "stage4_entry"
                           else self._nonref_synced)
         tol = self._config.pair_sync_tolerance_s
@@ -847,6 +877,44 @@ class CalibrationPipeline:
                 new_poses.setdefault(cid, plist)
         return new_frames, (new_poses if poses is not None else None)
 
+    def _few_shared_views(self, frames, poses, ref_cam) -> bool:
+        """Whether some camera shares under half its solve frames with the ref although all the cameras'
+        stamps match: they are synchronized but seldom see the board together."""
+        tol = self._config.pair_sync_tolerance_s
+        ts = {c: self._posed_stamps(c, frames, poses) for c in frames}
+        starved = [c for c in ts if c != ref_cam and 2 * n_shared(ts[c], ts[ref_cam], tol) < len(ts[c])]
+        if not starved:
+            return False
+        full = {c: np.sort([f.timestamp for f in fr]) for c, fr in self._rate_frames.items() if c in frames}
+        period = min((float(np.diff(t).min()) for t in full.values() if len(t) > 1), default=0.0)
+        synced = {ref_cam}
+        while new := {c for c in full if c not in synced
+                      and any(streams_synced(full[c], full[s], period, tol) for s in synced)}:
+            synced |= new
+        if synced != set(frames):
+            return False
+        logger.info(f"  cameras {starved} rarely see the board together with cam{ref_cam}, but every camera's "
+                    f"stamps match: each instant gets its own board pose")
+        return True
+
+    def _posed_stamps(self, cid, frames, poses) -> np.ndarray:
+        """Sorted stamps of the frames the joint solve uses: posed, with enough points."""
+        min_pts = self._board.min_points_for_pose() if self._board is not None else 0
+        plist = (poses or {}).get(cid) or [True] * len(frames[cid])
+        return np.sort([f.timestamp for f, p in zip(frames[cid], plist)
+                        if p is not None and f.num_points >= min_pts])
+
+    def _unlinked(self, result) -> dict:
+        """{camera: most instants shared with another one} of the cameras `result`'s solve did not tie to the
+        ref camera. Only where every instant has its own pose: such a camera fits well at any extrinsic."""
+        if not self._own_instants:
+            return {}
+        ts = {c: np.sort(list(t)) for c, t in (result.factor_frames or {}).items()}
+        tol, ref = self._config.pair_sync_tolerance_s, result.reference_camera
+        tied = link_parents(ts, ref, tol) if ref in ts else {}
+        return {c: max((n_shared(ts[c], ts[o], tol) for o in ts if o != c), default=0)
+                for c in ts if c != ref and c not in tied}
+
     def _assert_flags_match(self, all_frames, where: str) -> None:
         """2c-8 shadow: with the carrier present, the flag-selected set must
         equal the CURRENT working set at every stage boundary — every
@@ -888,6 +956,8 @@ class CalibrationPipeline:
         state = PipelineState()
         state.timer = Timer()
         self._nonref_synced = {}
+        self._own_instants = False
+        self._rate_frames = all_frames_full_rate or all_frames
         camera_ids = sorted(all_frames.keys())
         # 2c-14: the carrier enters by the FRONT DOOR. An explicitly passed
         # db becomes the ledger's write-through target; the ledger-constructed
@@ -944,10 +1014,11 @@ class CalibrationPipeline:
         self._n_detected = {cid: sum(len(f.observations) for f in fr)
                             for cid, fr in all_frames.items()}
         mode = self._config.corner_subsample
-        from mvis.detection.charuco_board import CharucoBoard
-        if mode != "all" and isinstance(self._board, CharucoBoard):
-            # ChArUco ids are chessboard corners, not tag * 4 + corner: nothing to thin
-            logger.warning(f"corner_subsample '{mode}' has no meaning on a ChArUco board; "
+        from mvis.detection.corner_subsample import single_point_board
+        name = single_point_board(self._board)
+        if mode != "all" and name:
+            # ChArUco / dot ids name single points, not tag * 4 + corner: nothing to thin
+            logger.warning(f"corner_subsample '{mode}' has no meaning on a {name} board; "
                            "using 'all'")
             mode = "all"
 
@@ -1144,6 +1215,13 @@ class CalibrationPipeline:
             self._stage3_trajectory_alignment(align_frames, active, ref_cam, state,
                                                 image_sizes=image_sizes)
 
+        alone = [] if self._config.optimize_time_offset else cut_off(
+            {c: self._posed_stamps(c, all_frames, state.board_poses) for c in active}, ref_cam)
+        if alone:
+            logger.error(f"Cameras {alone} never see the board at the same time as the rest of the rig, so nothing "
+                         f"ties them to cam{ref_cam}. Record views that they share with another camera.")
+            return None
+
         if not state.extrinsics and len(active) > 1:
             logger.error("Trajectory alignment failed for all cameras")
             return None
@@ -1301,6 +1379,10 @@ class CalibrationPipeline:
                         pass1_result, self.first_pass_frames, self._board))
         self._finish_corner_accounting(result)
         _log_kb_valid_domain(result, image_sizes)
+        if result is not None:
+            result.joint_solve = joint_solve_report(result, state.single_cam_results, self._unlinked(result))
+            for reason in (result.joint_solve or {}).get("reasons", []):
+                logger.error(f"JOINT SOLVE FAILED: {reason}")
 
         # Log timing summary
         timing_dict = state.timer.to_dict()
@@ -1423,6 +1505,9 @@ class CalibrationPipeline:
                 logger.info(f"  Camera {cid}: SEEDED init fx={intr[0]:.1f} "
                             f"fy={intr[1]:.1f} (config initial_intrinsics)")
             else:
+                if not self._config.optimize_intrinsics:
+                    logger.warning(f"  Camera {cid}: estimate.camera.intrinsics is false but no "
+                                   f"initial_intrinsics: holding the OpenCV init values")
                 logger.info(f"  Camera {cid}: intrinsics ({len(init_frames)}/{len(frames)} frames, {dm})...")
                 try:
                     intr, dist = initializer.init_intrinsics_opencv(init_frames, img_size, dm)
@@ -1455,6 +1540,17 @@ class CalibrationPipeline:
                                    f"(fx=fy={f0:.1f}, cx={w/2:.1f}, cy={h/2:.1f})")
                     intr = np.array([f0, f0, w / 2.0, h / 2.0])
                     dist = _fallback_dist(dm)
+
+            held = (self._config.held_distortion or {}).get(cid)
+            if held:
+                cfg = next((c for c in (self._config.camera_configs or [])
+                            if getattr(c, "camera_id", None) == cid), None)
+                given = getattr(cfg, "initial_distortion", None)
+                seed = np.asarray(canonical_dist(dm, given) if given else _fallback_dist(dm), float)
+                dist = np.array(dist, float)
+                dist[held] = seed[held]
+                logger.info(f"  Camera {cid}: distortion {[DIST_NAMES[dm][i] for i in held]} "
+                            f"held at {seed[held].tolist()} (estimate.camera.distortion)")
 
             logger.info(f"  Camera {cid}: board poses ({len(frames)} frames)...")
             # a VP seed is no trusted reference for a non-radtan model (see the Stage 2 pre-filter):
@@ -1746,6 +1842,8 @@ class CalibrationPipeline:
             lm_lambda_upper=self._config.lm_lambda_upper,
             verbose=self._config.verbose,
             rs_cameras=state.rs_cameras or None,
+            held_distortion=self._config.held_distortion,
+            optimize_intrinsics=self._config.optimize_intrinsics,
             board_heights=self._config.board_heights,
             board_height_sigma=self._config.board_height_sigma,
         )
@@ -1770,8 +1868,8 @@ class CalibrationPipeline:
                                       n_frames=len(frames),
                                       distortion_model=dm):
                 try:
-                    # double_sphere / omni_radtan: the two-phase schedule
-                    # (omni_schedule.solve_phased); P2 keeps every P1 option.
+                    # double_sphere / omni_radtan: started from a kb4 fit
+                    # (omni_schedule.solve_phased); a config start seeds it
                     if dm in PHASED_MODELS:
                         result = solve_phased(
                             optimizer, frames, state.intrinsics[cid],
@@ -1785,6 +1883,12 @@ class CalibrationPipeline:
                     continue
 
             state.single_cam_results[cid] = result
+
+            # a lens from one or two board views is not settled, whatever its error
+            n_posed = len(result.board_poses_gtsam or ())
+            if n_posed < _MIN_POSED_FRAMES:
+                logger.warning(f"  Camera {cid}: solved from only {n_posed} frame(s) with a board "
+                               f"pose (of {len(frames)}): this calibration is not reliable")
 
             # Update intrinsics and poses with optimized values
             cam_params = result.cameras[0]
@@ -2105,11 +2209,16 @@ class CalibrationPipeline:
             rs_cameras=rs_opt,
             fixed_rs_cameras=fixed_rs,
             frozen_intrinsics_cameras=self._config.frozen_intrinsics_cameras,
+            held_distortion=self._config.held_distortion,
+            optimize_intrinsics=self._config.optimize_intrinsics,
             board_heights=self._config.board_heights,
             board_height_sigma=self._config.board_height_sigma,
             snap_sync_tolerance_s=self._config.pair_sync_tolerance_s,
         )
         optimizer = Optimizer(self._board, opts)
+        extra_nodes = rig_nodes(
+            all_frames, state.board_poses, state.extrinsics, ref_cam, self._board.min_points_for_pose(),
+            self._config.pair_sync_tolerance_s) if self._own_instants else None
 
         result = optimizer.solve_multi_camera(
             all_frames, state.intrinsics, state.dist_coeffs,
@@ -2117,6 +2226,7 @@ class CalibrationPipeline:
             state.distortion_models, ref_cam, image_sizes,
             time_offsets_init=state.time_offsets,
             outlier_frame_timestamps=state.outlier_frame_timestamps,
+            extra_nodes=extra_nodes,
         )
 
         return result
@@ -2211,7 +2321,8 @@ class CalibrationPipeline:
         with state.timer.section("quality_gate_stage5"):
             gate_cfg = QualityGateConfig(
                 min_tag_count=4,
-                min_point_count=16,
+                # the few shared views show the board's edge to both cameras: 6 thinned tags = 12 points
+                min_point_count=8 if self._own_instants else 16,
                 reinit_board_poses=True,
                 max_pnp_reprojection_px=self._config.max_pnp_reprojection_px,
             )

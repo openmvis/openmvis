@@ -62,6 +62,12 @@ def test_camera_keys_and_init_models():
     assert any("no initial model" in m for m in _ids(f, "fail"))
     f = check_detection(DetectionConfig(edge_views={"preset": "l2pro"}))
     assert any("enabled is not true" in m for m in _ids(f, "warn"))
+    # camera-only: auto uses the settings, so they are checked and nothing warns
+    assert check_detection(DetectionConfig(edge_views={"preset": "l2pro"}), camera_only=True) == []
+    bad = DetectionConfig(edge_views={"defaults": {"model": {"type": "kb8", "params": [1] * 12}}})
+    assert any("kb8" in m for m in _ids(check_detection(bad, camera_only=True), "fail"))
+    for v in (1, "yes", None):
+        assert any("must be auto" in m for m in _ids(check_detection(DetectionConfig(edge_views={"enabled": v})), "fail"))
 
 
 def test_validate_config_reports_detection_problems():

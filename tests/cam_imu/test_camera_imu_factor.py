@@ -29,6 +29,7 @@ from mvis.calibration.factors.camera_imu_factor import CameraCalibImuFactor
 from mvis.calibration.factors.camera_interp_factor import CameraCalibInterpFactor
 from mvis.calibration.factors.imu_segment import ImuSegment
 from mvis.calibration.factors.lie_groups import exp_so3
+from mvis.core.shutter import row_offset
 from mvis.imu import CALYX, KALIBR, create_imu_model
 from tests.helpers.imu_fixtures import intr_layout as _intr
 from tests.helpers.shaking_rig import (_truth, _board, _rs_measure, _TR, _CV, _W, _H,
@@ -221,3 +222,35 @@ def test_frame_dt_keys_and_values():
     assert gf.error(vals) < 1e-3
     vals.update(F, np.array([0.004]))
     assert gf.error(vals) > 1e-2                              # 4 ms is visible
+
+
+# ---------------------------------------------------------------------------
+# The interpolated factor ("interp", the alternative to this one): its chord error.
+def _interp_frame_error(t_states, t_cap):
+    """Max reprojection error (px) of one RS frame captured at t_cap seen by the interpolated
+    factor, every state at TRUTH, so any residual is the chord-model error. Each corner is
+    bracketed by the states around its own row's capture time (one factor per bracket), so
+    the error is the chord's, not an extrapolation across the readout."""
+    calib = CameraCalib(gtsam.Pose3(), 0.0, _TR, _CV, model="radtan")
+    T_BinW, p_B = _board()
+    uv = _rs_measure(t_cap, T_BinW, p_B, calib)
+    xi = np.zeros(calib.DIM)
+    rho = np.array([row_offset(v, _H, 0) for v in uv[:, 1]])
+    jj = np.clip(np.searchsorted(t_states, t_cap + rho * _TR), 1, len(t_states) - 1)
+    errs = []
+    for j in np.unique(jj):
+        g = jj == j
+        f = CameraCalibInterpFactor(uv[g], p_B[g], t_cap - t_states[j - 1],
+                                    t_states[j] - t_states[j - 1], calib,
+                                    (_W, _H), rolling_mode=0)
+        e = f.error(_truth(t_states[j - 1]), _truth(t_states[j]), T_BinW, xi)
+        errs.append(np.linalg.norm(e.reshape(-1, 2), axis=1))
+    return float(np.max(np.concatenate(errs)))
+
+
+def test_interp_chord_error_scales_with_dt_squared():
+    """vision_pose "interp": halving the state spacing cuts the chord error ~4x (state_hz is
+    the lever that tightens it; the IMU factor above has none)."""
+    t_cap = 0.1234
+    e = [_interp_frame_error(np.arange(0.0, 0.3, dt), t_cap) for dt in (0.04, 0.02)]
+    assert 2.5 < e[0] / e[1] < 6.0                # ~4x for half the spacing

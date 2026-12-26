@@ -252,6 +252,18 @@ def _near_any(ts: np.ndarray, ref_ts: np.ndarray, tol: float) -> np.ndarray:
     return nearest_ref(ts, ref_ts)[1] <= tol
 
 
+def streams_synced(ts, other_ts, period: float, tol: float = 0.008) -> bool:
+    """Whether two streams stamp the same instants, whatever they see: where they overlap in time (a frame of
+    the other within half a source frame `period`), nearly every pair of stamps is within `tol`. False with
+    fewer than 5 such pairs, which prove nothing."""
+    ts, other_ts = np.sort(np.asarray(ts, float)), np.sort(np.asarray(other_ts, float))
+    if not len(ts) or not len(other_ts):
+        return False
+    d = nearest_ref(ts, other_ts)[1]
+    same = int((d <= tol).sum())
+    return same >= 5 and same >= 0.9 * int((d <= max(0.5 * period, tol)).sum())
+
+
 def co_observed_selection(
     frames: dict,
     independent_idx: dict,
@@ -273,7 +285,9 @@ def co_observed_selection(
 
     A camera that would keep fewer than ``min_keep_frac`` of its own picks
     (e.g. unsynchronized streams, little co-visibility) falls back to its
-    independent selection, so a rig is never starved.
+    independent selection, so a rig is never starved. A camera synchronized with it
+    (`streams_synced`) also keeps its frames at that camera's instants: they are what
+    ties the starved camera to the rig when the ref never sees the board with it.
 
     Args:
         frames: ``{cam_id: [FrameObservations]}`` sorted by timestamp (the
@@ -296,6 +310,7 @@ def co_observed_selection(
     ref_keep = np.flatnonzero(_near_any(ts[ref_cam], instants, half[ref_cam]))
     ref_kept_ts = ts[ref_cam][ref_keep]
     out = {ref_cam: ref_keep.tolist()}
+    starved = []
     for c in frames:
         if c == ref_cam:
             continue
@@ -310,5 +325,12 @@ def co_observed_selection(
                 f"co-observed with ref cam{ref_cam} — keeping its "
                 f"independent selection")
             keep = sorted(independent_idx.get(c, []))
+            starved.append(c)
         out[c] = keep
+    kept_ts = {s: ts[s][np.asarray(out[s], dtype=int)] for s in starved}
+    for c in frames:
+        for s in starved:
+            if c not in (s, ref_cam) and streams_synced(ts[s], ts[c], max(frame_period.get(s, 0.0),
+                                                                         frame_period.get(c, 0.0))):
+                out[c] = sorted({*out[c], *np.flatnonzero(_near_any(ts[c], kept_ts[s], half[c])).tolist()})
     return out

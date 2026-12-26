@@ -81,7 +81,8 @@ def solve_from_mvisdb(path, run_id: int | None = None, *, summary=None, cache_di
     recording share one file. Raises `MvisDbTwinError` when the run cannot give a twin."""
     from mvis.calibration.factors.camera_calib import CameraCalib
     from mvis.cli.main import apply_board_heights
-    from mvis.core.config import BoardConfig, CamImuCalibConfig, DetectionConfig
+    from mvis.core.config import (BoardConfig, CamImuCalibConfig, DetectionConfig,
+                                  drop_removed_solve_keys)
     from mvis.detection.board_factory import create_board
     from mvis.io.frame_detector import frames_to_arrays
     from mvis.mvisdb.bridge import frame_observations_from_db
@@ -122,7 +123,12 @@ def solve_from_mvisdb(path, run_id: int | None = None, *, summary=None, cache_di
         _refuse(path, run_id, "the run lacks values a twin needs (states, board pose, chi2/dof "
                               "or board heights); it was written by an older version")
 
-    solve_cfg = CamImuCalibConfig(**cfg["solve"])
+    s, dropped = drop_removed_solve_keys(cfg["solve"])
+    kh = float(dropped.get("knot_hz") or 0.0)
+    if kh > 0:
+        _refuse(path, run_id, f"it was solved with solve.knot_hz={kh:g} (dense pose knots, "
+                              "removed); a stored solve cannot be redone without them")
+    solve_cfg = CamImuCalibConfig(**s)
     if vision_pose is not None and vision_pose != getattr(solve_cfg, "vision_pose", None):
         _refuse(path, run_id, f"it was solved with vision_pose "
                               f"{getattr(solve_cfg, 'vision_pose', None)!r}, not {vision_pose!r}; "

@@ -3,23 +3,28 @@
 All notable changes to MVIS are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/); 0.x releases may change the config schema.
 
-## [Unreleased]
+## [0.5.0] — 2026-12-25
 
-### Changed
-
-- **Fisheye edge views: tag-detection defaults on, scoped to the edge pass** (2026-12-08). With
-  `board.detection.edge_views` on, the edge pass of a camera whose model projects past 90 deg (kb4, ucm, eucm,
-  double_sphere) now reads tags with `tag_decode.threshold: mid` and adds `tag_decode.segments` quads: both
-  default to the new value `auto`. The view layout defaults to `reach_margin_deg: 24`, `ring_order: inside_out`,
-  `ring_step_frac: 0.243`. Plain detection (no edge views, or an equidistant / radtan / pinhole camera) is
-  unchanged, bit for bit, and keeps its cache keys; edge-pass caches move with fisheye_edge CODE_VERSION 5.
-  Old behaviour: `tag_decode: {threshold: mean20, segments: false}` and
-  `views: {reach_margin_deg: null, ring_order: outside_in, ring_step_frac: 0.29}`. `mid` everywhere was
-  measured and not made a default: on the full regression (180 rows) it added 10-38 % harder corners off the
-  fisheye rim with no better repeatability, and moved TUM-VI raw equidistant fx by +2 px.
+Changes since 0.4.4 (0.4.5 was prepared but not released; its changes are here). Fisheye edge views now come on by
+themselves in camera-only AprilGrid runs with a lens over 140 deg, and read more tags off the rim. double_sphere and
+omni_radtan start from a kb4 solution, so they work on much wider lenses. Asymmetric circle grids (dot boards) are a new
+board type. A multi-camera solve that breaks is reported as a failure. **Results can differ from 0.4.4** for fisheye
+cameras, for double_sphere and omni_radtan, for synchronized rigs that rarely share a view of the board, and for camera +
+IMU runs (the state each frame is anchored on). `edge_views: {enabled: false}` and `solve.vision_imu_anchor: lower` bring
+back two of the earlier behaviours; plain detection is unchanged.
 
 ### Added
 
+- **Dot boards** (`board_type: dotboard`, 2026-12-13): OpenCV's asymmetric circles grid (whole board in view).
+  Dots are found on the image divided by its local white, as solid elliptical blobs at three levels relative to
+  that white, centred on their darkness; `cv2.findCirclesGrid` only orders them and may not add or swap a point;
+  a dot off a cubic fit of its neighbours (a homography on boards under 11 dots) is dropped. Robust to a grey, unevenly lit screen and to clutter
+  (2026-12-20, Looper Insight 9 takes: board found in 99 / 96 / 93 % of left / right / RGB frames, was
+  96 / 89 / 73 %). `rows` counts rows of dots and must be odd, so ids can't flip under a 180 degree turn; `cols` counts dots per row; `square_size` is OpenCV's spacing (dots in a row 2x
+  apart); `dot_diameter` goes to the results. All points are used (`corner_subsample` has nothing to thin).
+  The focal-length initialisation fits lines through straight dot columns (`grid_rc`). `mvis doctor` checks
+  the board block. Dot centres are measured as image centroids, with no tilt-bias correction. See
+  `doc/board_dotboard.md`.
 - **`board.detection.tag_decode.threshold: mid`** (opt-in; `auto` default since 2026-12-08, see Changed): AprilGrid bits read against a per-tag
   threshold (midpoint of the border ring's median and the inner bits' 90th percentile) instead of aprilgrid's
   mean + 20, which reads dark and low-contrast tags as all black. Off by default (bit-identical); a set option
@@ -48,8 +53,8 @@ All notable changes to MVIS are recorded here. Versions follow
   definition (VI-Rig T265 `imu_info`) convert with the known definition. VI-Rig 4-camera take 01: 1.32 GB, 12
   topics, 32 s; plays in ROS 2 Humble with the MCAP plugin (the two `imu_info` topics need `realsense2_camera`).
   The catalog `convert --mcap` keeps writing folders.
-- **Edge views: camera-only two-pass** (`board.detection.edge_views.two_pass`, `auto` by default): with edge views
-  on, a camera-only run detects plainly, solves, and detects again with edge views built from the solved model for
+- **Edge views: camera-only two-pass** (`board.detection.edge_views.two_pass`, `auto` by default; on by itself, see
+  Changed): a camera-only run detects plainly, solves, and detects again with edge views built from the solved model for
   each fisheye camera whose solved field of view is over 140 deg (`true`: every fisheye camera; `false`: one pass
   from the initial model, as before). No initial model is needed. The plain pass is cached in
   `detections_plain.mvisdb`; it is the final result when no camera takes the edge pass or the edge solve fails.
@@ -66,7 +71,63 @@ All notable changes to MVIS are recorded here. Versions follow
   no images over all of the window (it is picked from the IMU data alone), and the sidecar records per topic what the
   source holds (`stored`) and what was written (`written`).
 
+- **Hold a camera's distortion in camera-only runs:** `estimate.camera.distortion: false` keeps every coefficient at
+  `initial_distortion` (or zero), and a list of names fits only those: a pinhole, k1-only or equidistant lens without a
+  new model. Cam-IMU runs do not hold distortion separately (`doc/estimate_config.md`).
+
 ### Changed
+
+- **Fisheye edge views come on by themselves in camera-only runs** (`mvis cam`, `mvis run`).
+  `board.detection.edge_views.enabled` is now `auto` | true | false, and `auto` is the default: an AprilGrid run with
+  a fisheye model detects and solves once, and each fisheye camera that solves to a field of view over 140 deg is
+  detected again with edge views and solved again. Results of wide lenses change (more and better corners at the rim)
+  and such a run takes about 2-3x as long. A fisheye run that stays plain now keeps its corners in
+  `detections_plain.mvisdb`. radtan / fov cameras, other boards and cam-IMU runs are unchanged. An
+  `equidistant` camera's edge pass leaves out the corners past 88 deg, which that model cannot use and which could
+  stall its solve; kb4 uses them. Set `edge_views: {enabled: false}` for the earlier behaviour.
+- **Synchronized rigs whose cameras rarely see the board together** (camera-only). A camera that shared under half
+  its frames with the reference was taken for unsynchronized even when the stamps matched, its board poses were
+  interpolated between distant reference poses, and the joint solve could end 100 px or more off. When the stamps
+  match, every instant now gets its own board pose, and a camera that shares almost no view with the reference is
+  started from the camera it does share views with. Rigs with enough shared views are unchanged.
+- **A broken joint solve is a failure** (`mvis cam`, `mvis run`). When a camera's median error in the joint solve is
+  over 3 px and over 5x its own when solved alone, or a camera is not tied to the rig, the run exits with code 1, the
+  result carries `joint_solve: {failed, cameras, reasons}` and `mvis verdict` is RED. The files are still written, for
+  diagnosis. Cameras that never see the board at the same time as the rest are named in the error, without a result.
+- **Board views past 80 deg off-axis get a pose** (every model but radtan; camera-only and cam-IMU). The first
+  board pose drops corners more than 80 deg off the lens axis, so a board near the edge of a lens over 160 deg
+  could keep too few corners and lose the view. Such a view is now solved again turned so the board's mean ray is
+  the axis, then turned back. Views that got a pose before are unchanged. Wide lenses with boards only at the
+  edge keep every view instead of a few, and their results change.
+- **omni_radtan: the kb4 fit it starts from gets its own board poses.** They were made with omni's rough first lens,
+  tens of degrees off for boards at the edge of a very wide lens, and could send the kb4 fit, and omni after it, to a
+  wrong lens with a normal reprojection error.
+- **double_sphere and omni_radtan: the single-camera solve starts from a kb4 fit** (`mvis cam`, `mvis run`,
+  `mvis calibrate`; camera-only). kb4 is solved first, frames with a missing or flipped board pose get a new pose
+  under it, frames no pose fits are left out, its curve is converted to the target model (double_sphere: compared
+  where the corners are; omni_radtan: evenly over the angles they cover), and one solve with every parameter free
+  follows. Before, double_sphere could only reach solutions with xi < 0, which miss f-theta lenses past about
+  180 deg, and omni_radtan kept the xi of a lens without k1, k2. Results of both models change; other models are
+  unchanged. A start given in the config (`initial_intrinsics`) now seeds the board poses and the kb4 fit instead
+  of choosing the older two-phase solve; fewer than 8 frames or a failed step still run it. When the result ends
+  over 3x kb4's RMS and 0.5 px above it, or with fx and fy more than 5 % apart (the kb4 step went wrong; a bad
+  kb4 fit can end as bad as kb4 itself), the two-phase solve runs too and the lower RMS is kept. The log names the route per camera, and warns when double_sphere misses the kb4 curve by more than
+  0.5 px RMS over the corners: that lens does not suit the model.
+- **Camera-only solves from one or two board views warn** (every model): the result is kept, but the log says
+  it is not reliable. Before, a lens solved from a single image could be reported as a plain success.
+- **omni_radtan second-pass and regression check:** k1 and k2 are judged by the lens curve, which must rise over
+  the angles the corners cover, instead of by |k| <= 2. Good fits from boards near the axis can have |k2| above 2,
+  because the data does not pin k2 there.
+- **Fisheye edge views: tag-detection defaults on, scoped to the edge pass** (2026-12-08). With
+  `board.detection.edge_views` on, the edge pass of a camera whose model projects past 90 deg (kb4, ucm, eucm,
+  double_sphere) now reads tags with `tag_decode.threshold: mid` and adds `tag_decode.segments` quads: both
+  default to the new value `auto`. The view layout defaults to `reach_margin_deg: 24`, `ring_order: inside_out`,
+  `ring_step_frac: 0.243`. Plain detection (no edge views, or an equidistant / radtan / pinhole camera) is
+  unchanged, bit for bit, and keeps its cache keys; edge-pass caches move with fisheye_edge CODE_VERSION 5.
+  Old behaviour: `tag_decode: {threshold: mean20, segments: false}` and
+  `views: {reach_margin_deg: null, ring_order: outside_in, ring_step_frac: 0.29}`. `mid` everywhere was
+  measured and not made a default: on the full regression (180 rows) it added 10-38 % harder corners off the
+  fisheye rim with no better repeatability, and moved TUM-VI raw equidistant fx by +2 px.
 
 - **Edge views: the `l2pro` preset turns board fit on** and uses the toolbox's angle rules (85 deg, no drop)
   instead of the reference detector's 55 / 75. On XGRIDS L2 Pro takes 1 and 2, rim tags more than 5 px off fell
@@ -83,8 +144,23 @@ All notable changes to MVIS are recorded here. Versions follow
   follows (see its entry above). Edge-view detections differ from 0.4.4; set the two keys to get the earlier rule. Existing
   edge-view detection caches are rebuilt once.
 
+### Removed
+
+- **cam-IMU: `solve.knot_hz` (dense pose knots)** and the per-row rolling-shutter sub-frame brackets it enabled
+  (opt-in since 2b08c840). `vision_pose: imu`, the default, has no chord error. Measured: no change on XGRIDS L2
+  Pro take 1 (td within 0.001 ms); a biased ELP td (-128..-130 ms vs -116 ms); and a GS-200G set 2 solve (fast yaw
+  spins, 1.25 Hz) that failed with knots (21.6 px RMS, 829 px max) and passed without them (1.46 / 16 px, 591
+  states instead of 3585). A config that still sets the key logs `removed key ... ignored`, runs without knots,
+  and gets a warning from `mvis check`. `Twin.from_mvisdb` refuses stored runs solved with `knot_hz > 0`.
+  Configs without the key give the same results as before. Interp mode is unchanged; raise `state_hz` to
+  tighten its chord. The E7 experiment configs (`examples/experiments/elp_h1/`) are removed with it.
+
 ### Fixed
 
+- **Camera-only: `estimate.camera.intrinsics: false` is obeyed.** It was read and then ignored; fx, fy, cx and cy now stay
+  at `initial_intrinsics`.
+- **A radtan file with a non-zero k3:** k1 and k2 are refit to match the lens out to 45 deg, with a warning that shows the
+  old and new values, instead of dropping k3.
 - **Edge views no longer put a tag corner on the separator square:** where a tag corner and the black separator
   square beside it stay joined after thresholding, the tag detector either dropped the tag or, rarely, returned
   it with one corner on the far corner of the square (12-24 px off; 35 tags in 2,192 frames of a four-fisheye
