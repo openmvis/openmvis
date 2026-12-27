@@ -12,7 +12,7 @@ The recipe is the one we use for this device: each camera on its own first (came
 into one file, then one camera + IMU solve with the camera intrinsics left free.
 
 ```bash
-pip install "pymvis>=0.5.2"
+pip install "pymvis[ros1]>=0.5.2"     # ros1: reads the bag
 hf download calibench-vi/community --repo-type dataset \
   --include "looper-insight9/data/looper_dotboard_01.bag" --local-dir .
 cd looper-insight9
