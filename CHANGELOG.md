@@ -5,6 +5,25 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-26
+
+Files only: a worked circle grid example and the board to show on screen. No code change; results are the same as
+0.5.1.
+
+### Added
+
+- **Circle grid example** (`examples/configs/looper_dotboard/`): camera only per camera, merge, then camera + IMU for
+  our own Looper Insight 9 (stereo + rolling-shutter colour camera + IMU, firmware 2.1.6) on take 01 of three circle
+  grid takes, CC BY 4.0 on the Hugging Face Hub (`calibench-vi/community`, `looper-insight9/`), with the commands to
+  download and run it.
+- **Screen board** (`examples/boards/`): the 5 x 7 circle grid as a 2560 x 1440 PNG with its MVIS board file, ruler
+  marks in three dots to check the size, and how to rescale it for another monitor. A test finds every dot on the PNG
+  where the board file puts it (within 0.1 px).
+
+### Fixed
+
+- `doc/board_dotboard.md`, which the 0.5.0 notes point to, was left out of the public repo; it is in now.
+
 ## [0.5.1] — 2026-12-26
 
 One fix for camera-only runs with fisheye edge views, on by default since 0.5.0 for lenses over 140 deg. **Results can

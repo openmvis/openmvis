@@ -8,4 +8,5 @@ Yuantai Zhang (Yuantai-Z) and Xingxing Zuo (advisor) — camera-only pipeline fi
 alignment, frame selection), the ROS1 recalibration tool (`tools/ros1_recalib`)
 and RealSense D435i recordings for the Device wiki
 Nerako Lee (nerakoo) and Chuchu Chen (advisor) — RealSense D455/D456 chessboard recordings and calibration
-runs for the Device wiki and the Calibench-VI community datasets
+runs, and the GI EGO2Pro and GI UMI Rail gripper recordings, for the Device wiki and the Calibench-VI
+community datasets

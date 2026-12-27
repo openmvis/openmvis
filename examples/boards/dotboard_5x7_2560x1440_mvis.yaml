@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Circle grid (OpenCV's asymmetric circles grid): 7 rows of 5 dots, for dotboard_5x7_2560x1440.png.
+# Show the PNG at 100 % (no OS scaling) full screen on a 2560x1440 monitor with a 0.2716875 mm pixel pitch
+#; on another screen, multiply square_size and dot_diameter by (its pitch / 0.2716875), or check
+# with a ruler: top-left cross to top-right line 371.7 mm, to bottom-left line 278.8 mm on this monitor.
+# square_size is OpenCV's spacing: dots in a row are 2 x square_size apart. Needs MVIS 0.5.0 or later.
+board:
+  board_type: dotboard
+  rows: 7
+  cols: 5
+  square_size: 0.0464586
+  dot_diameter: 0.0233651

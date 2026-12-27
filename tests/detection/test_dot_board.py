@@ -432,3 +432,21 @@ def test_line_fit_focal_start_uses_straight_dot_columns():
                                         image_size=size))
     intr, _ = Initializer(board).init_intrinsics_opencv(frames, size, "equidistant")
     assert abs(intr[0] - f) < 0.15 * f, intr
+
+
+def test_shipped_screen_board_is_found_at_its_sizes():
+    """examples/boards: the board file parses, and on its PNG shown 1:1 every dot is found,
+    in id order, where the board file's sizes put it at the stated 0.2716875 mm pixel pitch."""
+    from pathlib import Path
+    import yaml
+    root = Path(__file__).parents[2] / "examples" / "boards"
+    cfg = yaml.safe_load((root / "dotboard_5x7_2560x1440_mvis.yaml").read_text())["board"]
+    board = create_board(BoardConfig(**cfg))
+    img = cv2.imread(str(root / "dotboard_5x7_2560x1440.png"), cv2.IMREAD_GRAYSCALE)
+    assert img.shape == (1440, 2560)
+    obs = board.detect(img)
+    assert [o.point_id for o in obs] == list(range(board.num_points())) == list(range(35))
+    uv = np.array([o.pixel for o in obs])
+    xy = np.array([board.point_3d(o.point_id)[:2] for o in obs]) / 0.2716875e-3   # metres -> screen px
+    shift = (uv - xy).mean(axis=0)                 # 1:1 on screen: a pure shift, no scale or turn
+    assert np.abs(uv - xy - shift).max() < 0.1

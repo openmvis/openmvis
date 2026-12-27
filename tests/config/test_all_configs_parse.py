@@ -140,7 +140,7 @@ def test_example_run_config_lints_clean(path):
 # dataset paths go through ${MVIS_DATASETS}.
 _PUBLIC_EXAMPLES = ("example_*.yaml", "recalib_example.yaml", "tga_mvis/*", "tga_t265/*",
                     "tga_t265_4cams/*", "tga_t265_5imus/*", "tga_tumvi/*", "tumvi_cam_imu/*",
-                    "uzh_fpv/*")
+                    "uzh_fpv/*", "looper_dotboard/*")
 
 
 def _public_example_files():

@@ -223,7 +223,8 @@ If your results depend on the Calibench-VI datasets, cite them too; the entries 
 - **Yuantai Zhang** ([Yuantai-Z](https://github.com/Yuantai-Z)) and **Xingxing Zuo** ([homepage](https://xingxingzuo.github.io/), advisor) — camera-only pipeline fixes,
   the ROS1 recalibration tool and RealSense D435i recordings.
 - **Nerako Lee** ([nerakoo](https://github.com/nerakoo)) and **Chuchu Chen** ([homepage](https://mae.engineering.gwu.edu/chuchu-chen), advisor) — RealSense D455/D456 recordings and
-  calibration runs for the Device wiki and the Calibench-VI community datasets.
+  calibration runs, and the GI EGO2Pro and GI UMI Rail gripper recordings, for the Device wiki and the
+  Calibench-VI community datasets.
 
 The full list is in [AUTHORS](AUTHORS); the people behind the datasets and the MVIS paper are on
 [openmvis.com/about/contributors](https://openmvis.com/about/contributors/).

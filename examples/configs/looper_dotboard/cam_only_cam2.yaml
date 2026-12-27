@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Looper Insight 9, circle grid take 01 (calibench-vi/community looper-insight9). Run from the downloaded
+# looper-insight9/ folder; see README.md in this folder. Needs MVIS 0.5.0 or later.
+mode: cam
+input:
+  cameras:
+  - camera_id: 0
+    name: cam2
+    source_type: rosbag_topic
+    source_path: data/looper_dotboard_01.bag
+    distortion_model: equidistant
+    shutter_type: rolling
+    topic: /cam2/image_raw
+board:
+  board_type: dotboard
+  rows: 7
+  cols: 5
+  square_size: 0.0464586
+  dot_diameter: 0.0233651
+solve:
+  max_iterations: 30
+  max_init_frames: 100
+  pixel_sigma: 1.0
+  huber_threshold: 1.345
+estimate:
+  board_points: true
+  camera:
+    tr: true
+output:
+  path: out/dotboard-01/cam_only_cam2.yaml
+  format: yaml
+reference_camera: 0
+optimize_time_offset: false
+rerun_visualization: false
+corner_subsample: all
