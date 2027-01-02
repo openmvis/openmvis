@@ -43,8 +43,8 @@ def test_numpy_tags_load_like_unsafe_load():
 
 def test_plain_yaml_is_safe_load(tmp_path):
     p = tmp_path / "r.yaml"
-    p.write_text("cameras:\n- id: 0\n  intrinsics: {fx: 1.0}\nlist: [1, 2.5, null]\n")
-    assert load_yaml_file_safe(p) == yaml.safe_load(p.read_text())
+    p.write_text("cameras:\n- id: 0\n  intrinsics: {fx: 1.0}\nlist: [1, 2.5, null]\n", encoding="utf-8")
+    assert load_yaml_file_safe(p) == yaml.safe_load(p.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("text", [

@@ -27,7 +27,7 @@ from mvis.doctor.check_config import check_config
 
 def _cfg(tmp_path, solve):
     p = tmp_path / "c.yaml"
-    p.write_text("mode: cam-imu\ninput: {format: euroc, path: /x}\n" + f"solve: {solve}\n")
+    p.write_text("mode: cam-imu\ninput: {format: euroc, path: /x}\n" + f"solve: {solve}\n", encoding="utf-8")
     return str(p)
 
 

@@ -53,17 +53,17 @@ def test_write_sidecar_is_the_pipeline_dump_bytes(tmp_path):
               "rate_hz": REP.get("rate_hz"), "coherence": REP.get("coherence"),
               "scatter_ms": REP.get("scatter_ms"), "map": REP["retime_map"],
               "dropped_stamps": REP.get("dropped_stamps", [])}}}
-    assert p.read_text() == json.dumps(old)
+    assert p.read_text(encoding="utf-8") == json.dumps(old)
     assert FORMAT == "mvis-sensor-clock/1"
 
 
 def test_read_sidecar_checks_the_format_only_when_asked(tmp_path):
     p = tmp_path / "other.json"
-    p.write_text('{"cameras": {}}')
+    p.write_text('{"cameras": {}}', encoding="utf-8")
     assert read_sidecar(p) == {"cameras": {}}
     with pytest.raises(ValueError, match="not a sensor-clock sidecar"):
         read_sidecar(p, check_format=True)
-    p.write_text('{"format": "mvis-sensor-clock/2", "cameras": {}}')
+    p.write_text('{"format": "mvis-sensor-clock/2", "cameras": {}}', encoding="utf-8")
     assert read_sidecar(p, check_format=True)["format"].endswith("/2")
 
 
@@ -74,7 +74,7 @@ def test_write_sensor_clock_sidecar_splits_compact_and_maps(tmp_path):
     assert compact["0"]["sidecar"] == str(p) and "retime_map" not in compact["0"]
     assert "dropped_stamps" not in compact["0"] and compact["0"]["scatter_ms"] == 0.123457
     assert compact["1"] == {"retimed": False, "reason": "gs"}
-    doc = json.loads(p.read_text())
+    doc = json.loads(p.read_text(encoding="utf-8"))
     assert doc["format"] == FORMAT and list(doc["cameras"]) == ["0"] and doc["cameras"]["0"]["topic"] == "/a"
     assert write_sensor_clock_sidecar(report, None)["0"].get("sidecar") is None
     assert REP["retime_map"]                                    # the input report is left alone

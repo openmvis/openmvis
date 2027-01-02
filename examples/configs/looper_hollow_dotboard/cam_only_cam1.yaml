@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Looper Insight 9 on the 12 x 7 hollow coded dot board shown on a screen: your own recording as a EuRoC folder
+# under data/hollow_dotboard_01/mav0; see README.md in this folder. Needs MVIS 0.6.0 or newer.
+mode: cam
+input:
+  cameras:
+  - camera_id: 0
+    name: cam1
+    source_type: euroc
+    source_path: data/hollow_dotboard_01/mav0/cam1
+    distortion_model: equidistant
+    shutter_type: global
+board:                           # examples/boards/coded_dotboard_hollow_12x7_2560x1440_mvis.yaml; check yours with a ruler
+  board_type: coded_dotboard
+  code_kind: hollow              # every dot one size; 1 = ring (a dot with a round hole), 0 = solid dot
+  rows: 7
+  cols: 12
+  square_size: 0.0489038
+  dot_diameter: 0.0315158
+  hole_diameter: 0.0157579
+  code: |-
+    101110001001
+    000110011000
+    000011000110
+    010100101111
+    010000010101
+    011111111101
+    111000100011
+solve:
+  max_iterations: 30
+  max_init_frames: 100
+  pixel_sigma: 1.0
+  huber_threshold: 1.345
+estimate:
+  board_points: true
+output:
+  path: out/hollow-dotboard-01/cam_only_cam1.yaml
+  format: yaml
+reference_camera: 0
+optimize_time_offset: false
+rerun_visualization: false
+corner_subsample: all

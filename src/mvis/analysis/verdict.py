@@ -132,7 +132,7 @@ def _intrinsics_checks(v, subject, fx, fy, cx, cy, size, dist):
 
 def assess_cam(path: str) -> Verdict:
     """Grade a camera-only result YAML."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         d = yaml.safe_load(f)
     v = Verdict(kind="cam")
     rescue = d.get("lm_rescue")
@@ -178,7 +178,7 @@ def _diag_checks(v, imu, subject="Dw/Da"):
 
 def assess_cam_imu(path: str, reference: dict | None = None) -> Verdict:
     """Grade a cam-IMU summary JSON; optional `reference` (CamImuRunConfig.reference)."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         d = json.load(f)
     v = Verdict(kind="cam-imu")
     v.add("solve.ok", "solve", d.get("ok"), "true", PASS if d.get("ok") else FAIL,

@@ -177,9 +177,9 @@ def test_inspect_lists_streams_and_allows_cam_imu(tmp_path):
 
 def test_config_needs_rosbags_for_ros2(tmp_path):
     cam_imu = tmp_path / "a.yaml"
-    cam_imu.write_text("input: {format: ros2, path: x}\n")
+    cam_imu.write_text("input: {format: ros2, path: x}\n", encoding="utf-8")
     cam = tmp_path / "b.yaml"
-    cam.write_text("input: {cameras: [{source_type: ros2bag, source_path: x, topic: /c}]}\n")
+    cam.write_text("input: {cameras: [{source_type: ros2bag, source_path: x, topic: /c}]}\n", encoding="utf-8")
     assert "ros1" in config_needs(str(cam_imu)) and "ros1" in config_needs(str(cam))
 
 

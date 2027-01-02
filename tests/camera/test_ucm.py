@@ -225,7 +225,7 @@ def test_mvisdb_enum_and_schema():
     from importlib.resources import files
     from mvis.mvisdb.mvisdatabase import CameraModel
     assert CameraModel("ucm") is CameraModel.UCM
-    schema = (files("mvis.mvisdb") / "schema.sql").read_text()
+    schema = (files("mvis.mvisdb") / "schema.sql").read_text(encoding="utf-8")
     con = sqlite3.connect(":memory:")
     con.executescript(schema)
     assert "'ucm'" in schema

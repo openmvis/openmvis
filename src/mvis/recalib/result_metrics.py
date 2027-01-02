@@ -103,7 +103,7 @@ def discover_batch_results(d) -> list[tuple[str, dict]]:
         m = re.fullmatch(r"(?:bag|mic)(\d+)", os.path.basename(os.path.dirname(p)))
         if not m:
             continue
-        with open(p) as f:
+        with open(p, encoding="utf-8") as f:
             bags.append((m.group(1), json.load(f)))
     return bags
 

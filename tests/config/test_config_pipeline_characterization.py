@@ -70,7 +70,7 @@ rerun_outliers: true
 
 
 def _parsed() -> CalibrationConfig:
-    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
         f.write(_YAML)
         path = f.name
     try:

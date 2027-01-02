@@ -112,7 +112,7 @@ def write_mcap_file(input_bag: str | Path, output_mcap: str | Path | None = None
     side = {"source": src.name, "source_sha256": compute_sha256(src), "file": dst.name,
             "sha256": compute_sha256(dst), "bytes": dst.stat().st_size,
             "rosbags": version("rosbags"), "topics": topics, "verified": True}
-    Path(f"{dst}.json").write_text(json.dumps(side, indent=1) + "\n")
+    Path(f"{dst}.json").write_text(json.dumps(side, indent=1) + "\n", encoding="utf-8")
     return dst
 
 

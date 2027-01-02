@@ -391,7 +391,7 @@ def _write_run(monkeypatch, tmp_path, dataset, model, dist, **extra):
                       distortion=dict(model=model, coeffs=[float(c) for c in dist]))],
         reprojection_errors=dict(overall_rms=0.07, per_camera=[dict(
             camera=0, rms=0.07, median=0.06, p90=0.1, p95=0.12, max=0.3,
-            num_observations=100)]), **extra)))
+            num_observations=100)]), **extra)), encoding="utf-8")
     return cam_stats.collect_stats(run)
 
 

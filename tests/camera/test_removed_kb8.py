@@ -51,7 +51,7 @@ def test_yaml_config_with_kb8_is_refused(tmp_path):
     from mvis.core.config import CalibrationConfig
     p = tmp_path / "c.yaml"
     p.write_text(yaml.safe_dump({"cameras": [{"camera_id": 0, "source_type": "images",
-                                              "source_path": "x", "distortion_model": "kb8"}]}))
+                                              "source_path": "x", "distortion_model": "kb8"}]}), encoding="utf-8")
     with _refused():
         CalibrationConfig.from_yaml(str(p))
 
@@ -61,7 +61,7 @@ def test_cam_run_config_with_kb8_is_refused(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text(yaml.safe_dump({"input": {"cameras": [
         {"camera_id": 0, "source_type": "rosbag_topic", "source_path": "x.bag", "topic": "/c",
-         "distortion_model": "kb8"}]}}))
+         "distortion_model": "kb8"}]}}), encoding="utf-8")
     with _refused():
         CamRunConfig.from_yaml(str(p))
 
@@ -108,7 +108,7 @@ def _result_yaml(tmp_path, **cam):
     p.write_text(yaml.safe_dump({"cameras": [{
         "id": 0, "model": "pinhole_kb8", "image_size": [640, 480],
         "intrinsics": {"fx": 300.0, "fy": 300.0, "cx": 320.0, "cy": 240.0},
-        "distortion": {"model": "kb8", "coeffs": COEFFS}, **cam}]}))
+        "distortion": {"model": "kb8", "coeffs": COEFFS}, **cam}]}), encoding="utf-8")
     return p
 
 
@@ -124,7 +124,7 @@ def test_stored_kalibr_camchain_is_refused(tmp_path):
     p.write_text(yaml.safe_dump({"cam0": {
         "camera_model": "pinhole", "distortion_model": "kb8", "rostopic": "/c",
         "intrinsics": [300.0, 300.0, 320.0, 240.0], "distortion_coeffs": COEFFS,
-        "resolution": [640, 480]}}))
+        "resolution": [640, 480]}}), encoding="utf-8")
     with _refused():
         load_camera_intrinsics(str(p))
 
@@ -153,7 +153,7 @@ def test_stats_mark_one_old_kb8_row_instead_of_failing_the_batch(tmp_path):
     (tmp_path / "d_r_full.yaml").write_text(yaml.safe_dump({
         "cameras": [{"id": 0, "intrinsics": {"fx": 300.0, "fy": 300.0, "cx": 320.0, "cy": 240.0},
                      "distortion": {"model": "kb8", "coeffs": COEFFS}}],
-        "reprojection_errors": {"per_camera": [{"camera": 0, "rms": 0.2}]}}))
+        "reprojection_errors": {"per_camera": [{"camera": 0, "rms": 0.2}]}}), encoding="utf-8")
     stats = collect_stats(SimpleNamespace(output_dir=tmp_path, dataset="d", slug="r"))
     cam = stats["per_camera"][0]
     assert cam["health"] == "removed_model" and MESSAGE in cam["health_msg"]
@@ -245,7 +245,7 @@ def test_old_capture_takes_a_new_kb4_solve(tmp_path):
     mgr.state(path, rid)
     out = tmp_path / "view.yaml"
     export_calib_yaml(mgr, path, rid, out)
-    cam = yaml.safe_load(out.read_text())["cameras"][0]
+    cam = yaml.safe_load(out.read_text(encoding="utf-8"))["cameras"][0]
     assert cam["distortion"]["model"] == "kb4"
     np.testing.assert_allclose(cam["distortion"]["coeffs"], dist)
     assert cam["intrinsics"]["fx"] == pytest.approx(310.0)

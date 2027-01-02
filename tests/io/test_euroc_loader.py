@@ -42,7 +42,7 @@ def _build_euroc_tree(root: Path, stamps_ns: list[int],
         if write_images:
             img = np.full((4, 4), ts % 255, dtype=np.uint8)
             cv2.imwrite(str(img_dir / fname), img)
-    csv.write_text("\n".join(lines) + "\n")
+    csv.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return cam_dir
 
 
@@ -91,7 +91,7 @@ def test_bad_rows_skipped(tmp_path):
         "onlyonecol\n"            # malformed
         "10,10.png\n"
         "20,20.png\n"
-    )
+    , encoding="utf-8")
     src = EurocImageSource(str(cam_dir))
     out = list(src)
     assert len(out) == 2
@@ -107,7 +107,7 @@ def test_missing_csv_raises(tmp_path):
 def test_missing_data_dir_raises(tmp_path):
     cam_dir = tmp_path / "mav0" / "cam0"
     cam_dir.mkdir(parents=True)
-    (cam_dir / "data.csv").write_text("#timestamp [ns],filename\n")
+    (cam_dir / "data.csv").write_text("#timestamp [ns],filename\n", encoding="utf-8")
     with pytest.raises(FileNotFoundError):
         EurocImageSource(str(cam_dir))
 
@@ -117,7 +117,7 @@ def test_uint16_normalised_to_uint8(tmp_path):
     (cam_dir / "data").mkdir(parents=True)
     img16 = np.full((4, 4), 256 * 100, dtype=np.uint16)
     cv2.imwrite(str(cam_dir / "data" / "10.png"), img16)
-    (cam_dir / "data.csv").write_text("#timestamp [ns],filename\n10,10.png\n")
+    (cam_dir / "data.csv").write_text("#timestamp [ns],filename\n10,10.png\n", encoding="utf-8")
 
     src = EurocImageSource(str(cam_dir))
     out = list(src)

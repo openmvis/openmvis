@@ -48,9 +48,9 @@ def test_exported_script_embeds_lib_functions_verbatim():
 
 def test_exported_script_compiles_and_has_no_relative_imports(tmp_path):
     (script, manifest, _sources) = export_standalone_recipes(tmp_path)
-    compile(script.read_text(), str(script), "exec")   # syntax-valid
-    assert "from ." not in script.read_text()
-    data = json.loads(manifest.read_text())
+    compile(script.read_text(encoding="utf-8"), str(script), "exec")   # syntax-valid
+    assert "from ." not in script.read_text(encoding="utf-8")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
     assert set(data["datasets"]) == set(DatasetCatalog.load().keys())
     # recipe-only sets are marked not hosted
     assert data["datasets"]["uzh_fpv_davis"]["hosted_converted"] is False
@@ -65,7 +65,7 @@ def test_exported_sources_md_carries_attribution(tmp_path):
     reference to it is true and the CC BY attribution ships with the code."""
     (_script, _manifest, sources) = export_standalone_recipes(tmp_path)
     assert sources.name == "SOURCES.md"
-    text = sources.read_text()
+    text = sources.read_text(encoding="utf-8")
     catalog = DatasetCatalog.load()
     for d in catalog:
         assert f"`{d.key}`" in text
@@ -84,7 +84,7 @@ def test_exported_script_runs_euroc_conversion(tmp_path, euroc_like_folder):
     result = subprocess.run(
         [sys.executable, str(script), "euroc_folder",
          str(euroc_like_folder), str(out)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert result.returncode == 0, result.stderr
     assert out.exists() and out.stat().st_size > 0
 
@@ -101,7 +101,7 @@ def euroc_like_folder(tmp_path):
         PILImage.fromarray(np.full((6, 8), 30 * i, np.uint8)).save(
             mav0 / "cam0" / "data" / f"{ts}.png")
         rows.append(f"{ts},{ts}.png")
-    (mav0 / "cam0" / "data.csv").write_text("\n".join(rows) + "\n")
+    (mav0 / "cam0" / "data.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     return mav0
 
 
@@ -135,7 +135,7 @@ def test_upload_calls_hf_cli_per_file_and_card(tmp_path, monkeypatch):
     fake_bags.mkdir()
     (fake_bags / "MOC02_imucalib_1.bag").write_bytes(b"x" * 128)
     (fake_bags / "MOC02_imucalib_1.provenance.json").write_text(
-        json.dumps({"source_sha256": "ab" * 32}))
+        json.dumps({"source_sha256": "ab" * 32}), encoding="utf-8")
     calls = []
     report = upload_dataset_to_huggingface(
         dataset, sequences=["MOC02_imucalib_1"],
@@ -215,7 +215,7 @@ def test_sources_md_upload_is_separate_from_dataset_uploads(tmp_path, monkeypatc
 
     def runner(cmd, check):
         seen.append(cmd)
-        assert "Monado SLAM Dataset" in Path(cmd[3]).read_text()
+        assert "Monado SLAM Dataset" in Path(cmd[3]).read_text(encoding="utf-8")
     assert upload_sources_markdown(runner=runner) == "recipes/SOURCES.md"
     assert seen[0][4] == "recipes/SOURCES.md"
 
@@ -238,13 +238,13 @@ def test_select_upload_card_keeps_other_sequences(tmp_path, monkeypatch):
     for seq in ("MOC01_camcalib_1", "MOC02_imucalib_1"):
         (fake_bags / f"{seq}.bag").write_bytes(b"x" * 128)
         (fake_bags / f"{seq}.provenance.json").write_text(
-            json.dumps({"source_sha256": "ab" * 32}))
+            json.dumps({"source_sha256": "ab" * 32}), encoding="utf-8")
 
     cards = []
 
     def runner(cmd, check):
         if cmd[4].endswith("README.md"):
-            cards.append(Path(cmd[3]).read_text())
+            cards.append(Path(cmd[3]).read_text(encoding="utf-8"))
 
     upload_dataset_to_huggingface(
         dataset, sequences=["MOC02_imucalib_1"], runner=runner)
@@ -273,7 +273,7 @@ def test_catalog_urls_are_pinned_to_a_revision():
     import re
     from pathlib import Path
     import mvis.datasets as ds
-    text = (Path(ds.__file__).parent / "dataset_catalog.json").read_text()
+    text = (Path(ds.__file__).parent / "dataset_catalog.json").read_text(encoding="utf-8")
     assert "/resolve/main/" not in text
     for url in re.findall(r'"url": "([^"]+huggingface\.co[^"]+)"', text):
         assert re.search(r"/resolve/[0-9a-f]{40}/", url), url

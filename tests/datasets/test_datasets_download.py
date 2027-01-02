@@ -124,7 +124,7 @@ def test_hf_token_from_env_and_file(tmp_path, monkeypatch):
     monkeypatch.setenv("HF_HOME", str(tmp_path))
     monkeypatch.delenv("HF_TOKEN_PATH", raising=False)
     assert hf_token() is None
-    (tmp_path / "token").write_text("hf_file\n")
+    (tmp_path / "token").write_text("hf_file\n", encoding="utf-8")
     assert hf_token() == "hf_file"
     monkeypatch.setenv("HF_TOKEN", "hf_env")
     assert hf_token() == "hf_env"

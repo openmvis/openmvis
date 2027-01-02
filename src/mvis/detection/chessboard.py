@@ -21,10 +21,11 @@ import numpy as np
 import cv2
 
 from mvis.detection.board import Board
+from mvis.detection.edge_views_mixin import EdgeViewsMixin
 from mvis.core.types import Observation
 
 
-class Chessboard(Board):
+class Chessboard(EdgeViewsMixin, Board):
     """Standard chessboard pattern detection using OpenCV.
 
     The board is defined by inner corner count (rows x cols) and square size.
@@ -36,6 +37,9 @@ class Chessboard(Board):
     # (ablation script, report tag-count divisor) treat each corner as
     # one observation.
     _num_tags: int = 0
+    # ids follow the image layout (no marker): a fisheye edge view is renumbered to agree
+    # with the frame (``edge_views_mixin``); boards with marker or code ids set False
+    _edge_ids_from_layout = True
 
     def __init__(self, rows: int, cols: int, square_size: float):
         """

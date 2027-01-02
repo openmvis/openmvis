@@ -44,7 +44,7 @@ def test_html_report_extrinsics_rotation_column_in_rad(tmp_path):
     out = tmp_path / "r.html"
     html_report.generate_html_report(_result(), {0: [], 1: []}, Chessboard(rows=7, cols=5, square_size=0.03),
                                      {}, {}, None, output_path=str(out))
-    html = out.read_text()
+    html = out.read_text(encoding="utf-8")
     assert "<th>|Rotation| (rad)</th>" in html and "Rotation (deg)" not in html
     assert f'<td class="num">{float(np.linalg.norm(SO3)):.6f}</td>' in html
 

@@ -25,7 +25,7 @@ topic ("/cam0") or its first path part ("cam0"). Every derived value has an abso
 `choose.centre_px`), which wins. The top-level `enabled` is auto | true | false. `auto` (the
 default) belongs to the camera-only two-pass, which turns edge views on for fisheye cameras
 that solve to over 140 deg; everywhere else (cam-IMU) edge views run only with `true`. A
-camera's own `enabled: false` gives that camera plain AprilTagBoard detection.
+camera's own `enabled: false` gives that camera the board's plain detection.
 """
 from __future__ import annotations
 
@@ -53,6 +53,15 @@ DEFAULTS: dict = {
     # for fisheye cameras whose solved FOV is over 140 deg; true = for every fisheye
     # camera; false = one edge pass from the initial model. Ignored in cam-IMU.
     "two_pass": "auto",
+    # the board-fit filter: drop a tag (or point) that does not fit where its board neighbours
+    # put it (choose.fit_mrad, fit_reach). It needs a solved lens model (cam-IMU
+    # camera_input.path, or the camera-only edge pass).
+    #   true  - (default) on for every camera with a solved model, with or without edge views
+    #           (without: fit_filter.filter_frames on the plain detections, in the cam-IMU loaders)
+    #   auto  - only on cameras with edge views (the behaviour before 2026-12-29)
+    #   false - never drop; board fit still settles a disagreement between the native frame
+    #           and a rim view, so edge views only add tags
+    "fit_filter": True,
     "defaults": {
         "enabled": True,
         # init = the camera's initial model (cam-IMU: camera_input.path; camera-only:
@@ -60,7 +69,11 @@ DEFAULTS: dict = {
         # | {type, params}. Views reach out to the model's valid range within the frame.
         "model": {"source": "init"},
         # LIT_i = max(rel_i * max(W,H), min(floor, max(W,H))), deduplicated; `lit` overrides
-        "native": {"lit_rel": [0.5, 0.25], "lit_floor": 1000, "lit": None, "max_scale": 1.0},
+        # plain: the board's plain detector runs first on the native frame (its own image-size
+        # threshold, enlargement and tag decode), and the LIT passes only add tags: edge views
+        # never find less there than a run without them. false = the LIT passes alone (the
+        # behaviour before 2026-12-29: Insight 9 AprilGrid lost 4-5 % of its tags, X6 6-10 %).
+        "native": {"lit_rel": [0.5, 0.25], "lit_floor": 1000, "lit": None, "max_scale": 1.0, "plain": True},
         # every pass (native, gate, full): a tag whose corner is merged with the board's
         # separator square gives its own quad (aprilgrid_fast.split_merged_quad); false =
         # the plain quad finder, which drops it or puts one corner on the square
@@ -168,7 +181,7 @@ def deep_merge(a: dict, b: dict | None) -> dict:
 
 def _read_yaml(path: str) -> dict:
     import yaml
-    with open(os.path.expanduser(path)) as f:
+    with open(os.path.expanduser(path), encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
@@ -292,6 +305,7 @@ class CamCfg:
     choose: ChooseCfg = field(default_factory=ChooseCfg)
     theta_max_deg: float = float("nan")
     split_merged: bool = True
+    native_plain: bool = True
 
     def to_dict(self) -> dict:
         if not self.enabled:
@@ -303,6 +317,7 @@ class CamCfg:
             "views": [[v.theta, v.az, v.f, v.size, v.gate_size] for v in self.views],
             "prior_margin": self.prior_margin, "full_max_scale": self.full_max_scale,
             "choose": self.choose.to_dict(), "split_merged": self.split_merged,
+            "native_plain": self.native_plain,
         }
 
 
@@ -331,6 +346,23 @@ def frame_theta_max_deg(model: FisheyeModel, W: int, H: int) -> float:
     return math.degrees(model.theta_at_radius(r_img))
 
 
+def _choose_cfg(ch: dict, model: FisheyeModel, fit: bool, drop: bool) -> ChooseCfg:
+    """The `choose` block of one camera, pixel tolerances from the model's centre scale."""
+    cpx = ch.get("confirm_px")
+    if cpx is None:
+        cpx = float(ch["confirm_mrad"]) * model.px_per_rad(0.0) / 1000.0
+    c = ChooseCfg(edge_deg=float(ch["edge_deg"]),
+                  drop_native_deg=None if ch.get("drop_native_deg") is None else float(ch["drop_native_deg"]),
+                  confirm_px=float(cpx), centre_deg=float(ch["centre_deg"]),
+                  centre_px=None if ch.get("centre_px") is None else float(ch["centre_px"]))
+    if not fit:
+        return c
+    fpx = ch.get("fit_px")
+    if fpx is None:
+        fpx = float(ch["fit_mrad"]) * model.px_per_rad(0.0) / 1000.0
+    return replace(c, board_fit=True, fit_px=float(fpx), fit_reach=float(ch["fit_reach"]), fit_drop=drop)
+
+
 def resolve(cfg: dict, cam_key: int, W: int, H: int, init_model: dict | None = None,
             topic: str | None = None, log=None, calibrated: bool = False) -> CamCfg:
     """Resolve one camera. `calibrated`: the init model is a solved one (cam-IMU
@@ -346,6 +378,9 @@ def resolve(cfg: dict, cam_key: int, W: int, H: int, init_model: dict | None = N
     cb = camera_block(cfg, cam_key, topic)
     nat = cb["native"]
     L = tuple(lits(nat, W, H))
+    ff = cfg.get("fit_filter", True)
+    if ff != "auto" and not isinstance(ff, bool):
+        raise ValueError(f"edge_views fit_filter: {ff!r}, expected auto | true | false")
     if not cb.get("enabled", True):
         return CamCfg(cam_key, topic, False, W, H, None, L, nat.get("max_scale"))
     model = _model_from(cb["model"], init_model)
@@ -367,33 +402,30 @@ def resolve(cfg: dict, cam_key: int, W: int, H: int, init_model: dict | None = N
     vc = cb["views"]
     specs = layout(model, vc, theta_max)
     ch = cb["choose"]
-    cpx = ch.get("confirm_px")
-    if cpx is None:
-        cpx = float(ch["confirm_mrad"]) * model.px_per_rad(0.0) / 1000.0
-    choose = ChooseCfg(edge_deg=float(ch["edge_deg"]),
-                       drop_native_deg=None if ch.get("drop_native_deg") is None else float(ch["drop_native_deg"]),
-                       confirm_px=float(cpx), centre_deg=float(ch["centre_deg"]),
-                       centre_px=None if ch.get("centre_px") is None else float(ch["centre_px"]))
     bf = ch.get("board_fit", "auto")
     if bf != "auto" and not isinstance(bf, bool):
         raise ValueError(f"edge_views choose.board_fit: {bf!r}, expected auto | true | false")
     # auto: on for a solved init model; an explicit model {type, params} is not one
-    if ((calibrated and not cb["model"].get("type")) if bf == "auto" else bf is True):
-        fpx = ch.get("fit_px")
-        if fpx is None:
-            fpx = float(ch["fit_mrad"]) * model.px_per_rad(0.0) / 1000.0
-        choose = replace(choose, board_fit=True, fit_px=float(fpx),
-                         fit_reach=float(ch["fit_reach"]), fit_drop=bool(ch["fit_drop"]))
+    fit = (calibrated and not cb["model"].get("type")) if bf == "auto" else bf is True
+    choose = _choose_cfg(ch, model, fit=fit, drop=bool(ch["fit_drop"]) and ff is not False)
     return CamCfg(cam_key, topic, True, int(W), int(H), model, L, nat.get("max_scale"),
                   tuple(specs), float(vc.get("prior_margin", 0.5)), vc.get("full_max_scale"),
-                  choose, theta_max, bool(cb.get("split_merged", True)))
+                  choose, theta_max, bool(cb.get("split_merged", True)),
+                  bool(nat.get("plain", True)))
+
+
+# edge_sig prefix (io.stream_store lends detections between edge-view runs of one kind only)
+NO_DROP = "keep-"          # rim views, board fit on with dropping switched off
 
 
 def edge_sig(cams) -> str:
     """12-char sha1 of the resolved configs of all cameras + CODE_VERSION (the cache key)."""
-    cams = cams.values() if isinstance(cams, dict) else cams
+    cams = list(cams.values() if isinstance(cams, dict) else cams)
     doc = {"code": CODE_VERSION, "cams": sorted((c.to_dict() for c in cams), key=lambda d: d["cam"])}
-    return hashlib.sha1(json.dumps(doc, sort_keys=True, default=float).encode()).hexdigest()[:12]
+    sig = hashlib.sha1(json.dumps(doc, sort_keys=True, default=float).encode()).hexdigest()[:12]
+    # an edge-view run with board-fit dropping switched off is a kind of its own
+    kept = any(c.enabled and c.choose.board_fit and not c.choose.fit_drop for c in cams)
+    return NO_DROP + sig if kept else sig
 
 
 def provisional_sig(cfg: dict) -> str:

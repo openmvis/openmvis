@@ -17,6 +17,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Shared test fixtures and the tier markers (see doc/testing.md)."""
 
+import os
 import re
 from pathlib import Path
 
@@ -26,6 +27,10 @@ import pytest
 # helpers hold asserts too (assert_close, ...); keep pytest's detailed failure messages
 pytest.register_assert_rewrite("tests.helpers")
 
+# detection defaults to a process pool per run; the suite runs many runs side by side
+# (xdist), so unset `workers` means serial here. Tests of the pool set workers themselves.
+os.environ.setdefault("MVIS_DETECT_WORKERS", "0")
+
 _HERE = Path(__file__).parent
 
 
@@ -33,7 +38,7 @@ def _slow_list():
     path = _HERE / "slow_tests.txt"
     if not path.exists():
         return set()
-    return {ln.strip() for ln in path.read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+    return {ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")}
 
 
 def pytest_collection_modifyitems(config, items):

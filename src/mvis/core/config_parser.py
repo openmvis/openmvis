@@ -72,8 +72,9 @@ _FIELD_ALIASES = {
 
 def _check_board_keys(data: dict, path: str) -> None:
     """Board-block checks the dataclass defaults would hide: `dictionary` and `aruco_dict`
-    giving two names, or a ChArUco board without a dictionary (the DICT_6X6_250 default
-    finds no corners on a board printed with another one)."""
+    giving two names, a ChArUco board without a dictionary (the DICT_6X6_250 default
+    finds no corners on a board printed with another one), or a coded dot board without
+    exactly one code source."""
     where = path or "board"
     d, a = data.get("dictionary"), data.get("aruco_dict")
     if d is not None and a is not None and d != a:
@@ -81,6 +82,11 @@ def _check_board_keys(data: dict, path: str) -> None:
     if data.get("board_type") == "charuco" and d is None and a is None:
         raise ValueError(f"{where}: a ChArUco board needs its dictionary "
                          "(aruco_dict: DICT_5X5_250, for example)")
+    if data.get("board_type") == "coded_dotboard":
+        given = [k for k in ("code", "pattern_file", "calibu_seed", "calibu_preset") if data.get(k) is not None]
+        if len(given) != 1:
+            raise ValueError(f"{where}: a coded dot board needs exactly one code source (code, pattern_file, "
+                             f"calibu_seed or calibu_preset); got {', '.join(given) or 'none'}")
 
 
 _GRAVITY_LINE = re.compile(r"^(?P<indent>[ \t]*)gravity:[^#\n]*\s#(?P<comment>.*)$")
@@ -409,7 +415,7 @@ def expand_path_vars(value):
 
 def load_yaml(path: str) -> dict:
     """Read a config YAML and expand path variables (see ``expand_path_vars``)."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return expand_path_vars(yaml.safe_load(f) or {})
 
 

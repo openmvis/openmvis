@@ -156,7 +156,7 @@ def test_render_calib_video_from_path(tmp_path):
                           for i in range(12)]}
         for t in ts]}}}
     cpath = tmp_path / "detections.json"
-    with open(cpath, "w") as f:
+    with open(cpath, "w", encoding="utf-8") as f:
         json.dump(cache, f)
     out = render_calib_video_from_path(gt_path, str(tmp_path / "p.mp4"),
                                        detections_path=str(cpath), fps=4)
@@ -182,7 +182,7 @@ def test_board_points_from_object_and_yaml(tmp_path):
 
     yml = tmp_path / "target.yaml"
     yml.write_text("target_type: 'aprilgrid'\ntagCols: 6\ntagRows: 6\n"
-                   "tagSize: 0.088\ntagSpacing: 0.3\n")
+                   "tagSize: 0.088\ntagSpacing: 0.3\n", encoding="utf-8")
     bp2 = board_points_from(str(yml))
     assert bp2[0].shape == (6 * 6 * 4, 3)
 
@@ -201,11 +201,11 @@ def test_render_calib_from_path_with_board_spec(tmp_path):
          "observations": [{"point_id": i, "pixel": [300 + 5 * i, 200 + 3 * i], "row": 0}
                           for i in range(20)]} for t in ts]}}}
     cp = tmp_path / "d.json"
-    with open(cp, "w") as f:
+    with open(cp, "w", encoding="utf-8") as f:
         json.dump(cache, f)
     yml = tmp_path / "t.yaml"
     yml.write_text("target_type: 'aprilgrid'\ntagCols: 6\ntagRows: 6\n"
-                   "tagSize: 0.088\ntagSpacing: 0.3\n")
+                   "tagSize: 0.088\ntagSpacing: 0.3\n", encoding="utf-8")
     out = render_calib_video_from_path(gt_path, str(tmp_path / "b.mp4"),
                                        detections_path=str(cp), board_spec=str(yml), fps=4)
     assert os.path.exists(out) and os.path.getsize(out) > 0

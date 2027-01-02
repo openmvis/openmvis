@@ -361,7 +361,7 @@ _SCREEN_BOARD = """board:
 def test_screen_board_file_parses_with_all_points(tmp_path, caplog):
     from mvis.core.config_parser import parse_cam_imu_config, parse_cam_run_config
     p = tmp_path / "cam_imu.yaml"
-    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD + "solve:\n  corner_subsample: two_anti\n")
+    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD + "solve:\n  corner_subsample: two_anti\n", encoding="utf-8")
     with caplog.at_level("WARNING", logger="mvis.core.config_parser"):
         cfg = parse_cam_imu_config(str(p))
     assert "unknown key" not in caplog.text
@@ -369,17 +369,17 @@ def test_screen_board_file_parses_with_all_points(tmp_path, caplog):
     assert cfg.solve.corner_subsample == "all"
     assert create_board(cfg.board).num_points() == 99
     q = tmp_path / "cam.yaml"
-    q.write_text(_SCREEN_BOARD + "input:\n  cameras: []\n")
+    q.write_text(_SCREEN_BOARD + "input:\n  cameras: []\n", encoding="utf-8")
     assert parse_cam_run_config(str(q)).corner_subsample == "all"   # default two_anti
 
 
 def test_doctor_checks_the_dot_block(tmp_path):
     from mvis.doctor import check_config as cc
     p = tmp_path / "c.yaml"
-    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD)
+    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD, encoding="utf-8")
     good = {f.id: f.status for f in cc.check_config(str(p))}
     assert good["board.dot_layout"] == "pass" and "config.unknown_key" not in good
-    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD.replace("rows: 11", "rows: 10"))
+    p.write_text("mode: cam-imu\n" + _SCREEN_BOARD.replace("rows: 11", "rows: 10"), encoding="utf-8")
     assert {f.id: f.status for f in cc.check_config(str(p))}["board.dot_layout"] == "fail"
 
 
@@ -440,7 +440,7 @@ def test_shipped_screen_board_is_found_at_its_sizes():
     from pathlib import Path
     import yaml
     root = Path(__file__).parents[2] / "examples" / "boards"
-    cfg = yaml.safe_load((root / "dotboard_5x7_2560x1440_mvis.yaml").read_text())["board"]
+    cfg = yaml.safe_load((root / "dotboard_5x7_2560x1440_mvis.yaml").read_text(encoding="utf-8"))["board"]
     board = create_board(BoardConfig(**cfg))
     img = cv2.imread(str(root / "dotboard_5x7_2560x1440.png"), cv2.IMREAD_GRAYSCALE)
     assert img.shape == (1440, 2560)

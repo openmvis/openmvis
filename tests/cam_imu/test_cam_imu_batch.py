@@ -18,6 +18,8 @@
 """One cam-IMU config can drive a SET of bags (input.bags), each calibrated to
 <out>/bag<NN>/cam_imu.json so mvis.recalib.result_metrics.discover_batch_results finds
 them — no per-bag config copies."""
+import os
+
 from mvis.cli.main import _bag_name, batch_plan
 from mvis.core.config import CamImuRunConfig
 
@@ -37,8 +39,8 @@ def test_batch_plan_templates_discoverable_output():
     cfg = CamImuRunConfig.from_yaml(CFG)
     cfg.input.bags = ["/d/x_01.bag", "/d/y_02.bag"]
     plan = batch_plan(cfg, "results/sweep")
-    assert plan == [("bag01", "/d/x_01.bag", "results/sweep/bag01/cam_imu.json"),
-                    ("bag02", "/d/y_02.bag", "results/sweep/bag02/cam_imu.json")]
+    assert plan == [("bag01", "/d/x_01.bag", os.path.join("results/sweep", "bag01", "cam_imu.json")),
+                    ("bag02", "/d/y_02.bag", os.path.join("results/sweep", "bag02", "cam_imu.json"))]
 
 
 def test_batch_plan_falls_back_to_single_path():

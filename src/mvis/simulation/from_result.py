@@ -178,13 +178,13 @@ def gt_to_json(gt, path):
     """Write a `GroundTruth` to `path` as JSON (all but `board_points_local` are plain types)."""
     d = asdict(gt)
     del d["board_points_local"]
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(d, f)
 
 
 def gt_from_json(path):
     """Read back a `GroundTruth` written by `gt_to_json`."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return GroundTruth(**json.load(f))
 
 

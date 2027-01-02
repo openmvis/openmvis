@@ -143,7 +143,7 @@ def _corners(det, cid) -> int:
 
 
 def _may_need_edge(board, cfg: dict, models) -> bool:
-    """With `enabled: auto`, whether the run can end in an edge pass: an AprilGrid seen by a
+    """With `enabled: auto`, whether the run can end in an edge pass: a board seen by a
     camera with a fisheye model, or with an explicit edge-view model. Else it is one plain pass,
     as with edge views off."""
     fisheye = any(str(m).lower() in SUPPORTED and str(m).lower() not in PINHOLE_STEP

@@ -109,7 +109,7 @@ def _resolve_selection(catalog, args):
     if args.selection:
         spec = (args.selection if args.selection in
                 DatasetCatalog.BUILTIN_SELECTIONS
-                else json.loads(Path(args.selection).read_text()))
+                else json.loads(Path(args.selection).read_text(encoding="utf-8")))
         return [(catalog.get(i.dataset_key), list(i.sequences) or None)
                 for i in catalog.select(spec)]
     if args.select:

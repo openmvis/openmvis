@@ -115,7 +115,7 @@ def test_verdict_grades_a_still_stuck_result_red(tmp_path):
     for failed, grade in ((True, "RED"), (False, None)):
         f = tmp_path / f"r{failed}.yaml"
         f.write_text(yaml.safe_dump({"cameras": [cam], "reprojection_errors": errs,
-                                     "lm_rescue": {"failed": failed, "kept": True, "ratio_after": 0.66 if failed else 0.0}}))
+                                     "lm_rescue": {"failed": failed, "kept": True, "ratio_after": 0.66 if failed else 0.0}}), encoding="utf-8")
         v = assess_cam(str(f))
         assert ("solve.lm_rescue" in [c.id for c in v.checks]) == failed
         if grade:

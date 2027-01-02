@@ -29,8 +29,8 @@ write-once. The pose-source ladder is enforced again at the row level here.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
-import fcntl
 import json
 import logging
 import os
@@ -39,6 +39,12 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+try:
+    import fcntl
+except ImportError:                        # Windows: no flock; use msvcrt locks
+    fcntl = None
+    import msvcrt
 
 from mvis.mvisdb.mvisdatabase import (
     Board, BoardPt, BoardType, CalibChoice, CalibProvenance, CameraInfo,
@@ -62,7 +68,7 @@ SCHEMA_VERSION = 4
 def _schema_sql() -> str:
     """Lazy: schema.sql ships as package data; reading it at import time
     broke wheel installs without the file (CI wheel smoke)."""
-    return (Path(__file__).parent / "schema.sql").read_text()
+    return (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
 
 
 class MvisDbError(Exception):
@@ -121,6 +127,45 @@ def _without_removed_model(row: tuple, db_path) -> tuple:
 
 def _i64(raw: bytes, shape=-1) -> np.ndarray:
     return np.frombuffer(raw, np.int64).reshape(shape).copy()
+
+
+def lock_file(handle, *, blocking: bool = True) -> None:
+    """Take an exclusive advisory lock on an open file object or descriptor:
+    flock on POSIX, a one-byte msvcrt lock on Windows. A failed non-blocking
+    attempt raises BlockingIOError on both."""
+    if fcntl is not None:
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return
+    fd = handle if isinstance(handle, int) else handle.fileno()
+    while True:
+        os.lseek(fd, 0, os.SEEK_SET)       # msvcrt locks from the file position
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return
+        except OSError as exc:
+            if not blocking:
+                raise BlockingIOError(exc.errno, "lock is held") from exc
+            time.sleep(0.05)
+
+
+def unlock_file(handle) -> None:
+    if fcntl is not None:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        return
+    fd = handle if isinstance(handle, int) else handle.fileno()
+    os.lseek(fd, 0, os.SEEK_SET)
+    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+
+@contextlib.contextmanager
+def _exclusive_lock(lock_path: Path):
+    with open(lock_path, "w", encoding="utf-8") as lock:
+        lock_file(lock)
+        try:
+            yield
+        finally:
+            unlock_file(lock)
+
 
 
 class DatabaseManager:
@@ -208,8 +253,7 @@ class DatabaseManager:
         path = Path(path)
         fp = observation_fingerprint(db)
         lock_path = path.with_suffix(path.suffix + ".lock")
-        with open(lock_path, "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with _exclusive_lock(lock_path):
             if replace:
                 path.unlink(missing_ok=True)
             if not path.exists():

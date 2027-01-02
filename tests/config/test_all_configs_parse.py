@@ -55,7 +55,7 @@ def _input_configs():
         if os.path.basename(p) == "manifest.yaml" or os.sep + "gt" + os.sep in p:
             continue
         try:
-            raw = yaml.safe_load(open(p)) or {}
+            raw = yaml.safe_load(open(p, encoding="utf-8")) or {}
         except Exception:
             out.append(p)            # malformed YAML -> let the test flag it
             continue
@@ -88,7 +88,7 @@ def test_configs_present():
 
 @pytest.mark.parametrize("path", _CONFIGS, ids=lambda p: os.path.relpath(p, _ROOT))
 def test_config_parses(path):
-    raw = yaml.safe_load(open(path)) or {}
+    raw = yaml.safe_load(open(path, encoding="utf-8")) or {}
     cfg = _kind(raw).from_yaml(path)
     assert cfg is not None
     assert cfg.board is not None
@@ -109,7 +109,7 @@ def _example_run_configs():
         for p in sorted(glob.glob(os.path.join(_ROOT, "examples", d, "**", "*.yaml"),
                                   recursive=True)):
             try:
-                raw = yaml.safe_load(open(p))
+                raw = yaml.safe_load(open(p, encoding="utf-8"))
             except Exception:
                 out.append(p)                # malformed YAML -> flagged by the test
                 continue
@@ -140,7 +140,8 @@ def test_example_run_config_lints_clean(path):
 # dataset paths go through ${MVIS_DATASETS}.
 _PUBLIC_EXAMPLES = ("example_*.yaml", "recalib_example.yaml", "tga_mvis/*", "tga_t265/*",
                     "tga_t265_4cams/*", "tga_t265_5imus/*", "tga_tumvi/*", "tumvi_cam_imu/*",
-                    "uzh_fpv/*", "looper_dotboard/*")
+                    "uzh_fpv/*", "looper_dotboard/*",
+                    "looper_coded_dotboard/*", "looper_hollow_dotboard/*")
 
 
 def _public_example_files():
@@ -155,6 +156,6 @@ def test_public_examples_have_no_home_paths():
     files = _public_example_files()
     assert len(files) >= 60, f"found only {len(files)} public example files"
     hits = [f"{os.path.relpath(p, _ROOT)}:{i}"
-            for p in files for i, line in enumerate(open(p, errors="replace"), 1)
+            for p in files for i, line in enumerate(open(p, errors="replace", encoding="utf-8"), 1)
             if any(m in line for m in _HOME_MARKERS)]
     assert not hits, hits

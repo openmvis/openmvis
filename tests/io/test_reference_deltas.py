@@ -124,7 +124,7 @@ def _summary(tmp_path):
         {"name": "cam1", "p_CinI_mm": [-54.21, -66.57, -49.77],
          "p_CtoC0_mm": [100.74, 1.89, 0.39]}]}
     p = tmp_path / "cam_imu.json"
-    p.write_text(json.dumps(d))
+    p.write_text(json.dumps(d), encoding="utf-8")
     return str(p)
 
 

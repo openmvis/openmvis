@@ -5,6 +5,74 @@ All notable changes to MVIS are recorded here. Versions follow
 
 ## [Unreleased]
 
+## [0.6.0] — 2027-01-02
+
+### Added
+
+- `board.detection.edge_views.fit_filter` (`true` | `auto` | `false`, default `true`): the board-fit filter, which drops a tag or point that does not fit its board neighbours, is now its own switch and on by default for every camera with a solved lens model (cam-IMU with `camera_input.path`, the camera-only edge pass), with or without edge views. `auto` is the earlier behaviour (only cameras with edge views), `false` never drops, so edge views only add tags. Detection logs how many tags or points the filter removed per camera. **Behaviour change:** cam-IMU runs without edge views now filter too (after detection, on the plain detections: caches and the stream store are unchanged and still reused).
+
+- **`mvis board`**: make, check and import calibration boards ([doc/board_generator.md](doc/board_generator.md)).
+  - `mvis board make` draws a circle grid, chessboard, AprilGrid, ChArUco, ArUco grid or coded dot board for a
+    screen (PNG on whole pixels) or for print (true-scale PDF or SVG with 100 mm scale bars), and writes its MVIS
+    board file and, for a chessboard or an AprilGrid, Kalibr's target file.
+  - `mvis board check` checks a board file, says which distances to measure with a ruler, rescales the file from
+    the measurement (`--measured`; refuses a stretched screen or print) and tries MVIS's detector on an image
+    (`--image`).
+  - `mvis board import-calibu` reads a Calibu board PDF, EPS or SVG; `mvis board list` and `mvis board code`.
+- **Text line on screen boards:** `mvis board make --screen` writes a small grey line into the image's white margin:
+  OpenMVIS, the guide's address, the board in pixels, the name of its board file and the command for another
+  screen. It never touches the pattern (under it, or turned into the left margin when the bottom margin is thin;
+  left out when no margin has room). `--no-caption` leaves it out. The shipped boards are found with the same
+  point IDs with and without it (600 rendered views per board; largest shift of a point 0.05 px).
+- **Boards** (`examples/boards/`): eleven boards, each as a 2560 x 1440 PNG and a print PDF with its board files:
+  circle grid, a circle grid with dots twice as big (for working farther from the screen), chessboard 10 x 7,
+  AprilGrid 6 x 6, ChArUco 14 x 9, three coded dot boards (20 x 11, 15 x 8, 12 x 7 dots) and the same three
+  sizes as hollow coded dot boards (hole half the dot, crosses in the corner rings). A test
+  regenerates them.
+- **Coded dot boards** (`board_type: coded_dotboard`, [doc/board_coded_dotboard.md](doc/board_coded_dotboard.md)):
+  a grid of large and small dots whose pattern says which dots a view shows, so a view of part of the board counts.
+  Calibu's seed boards and presets, or your own code; `mvis board make coded_dotboard` draws one.
+  A worked example for a stereo + colour + IMU device is in `examples/configs/looper_coded_dotboard/`.
+- **Hollow coded dot boards** (`board.code_kind: hollow`, `board.hole_diameter`): every dot one size, a ring for
+  code bit 1 and a solid dot for bit 0, so the two kinds of dot share one centre bias. `mvis board make
+  coded_dotboard --code-kind hollow` draws one for a screen or for print; the detector reads the bit at the
+  dot's centre. Ruler marks are cross arms in the holes of the three corner rings, clear of the
+  centre (`--no-marks` leaves them out). A worked example is in `examples/configs/looper_hollow_dotboard/`. Tested on
+  rendered images and on first takes with a real camera; see [doc/board_coded_dotboard.md](doc/board_coded_dotboard.md)
+  for what it gains and costs against the size board.
+- **Which coded dot board** ([doc/board_coded_dotboard.md](doc/board_coded_dotboard.md), "Which board";
+  `examples/boards/README.md`): start with the hollow 12 x 7 board on a screen; hollow 15 x 8 and 20 x 11 work
+  too; the size-coded 12 x 7, 15 x 8 and 20 x 11 boards stay supported. Recorded with a stereo camera and a two-lens 360°
+  camera, one take per size per camera, no ground truth; not shown to be more accurate than the other boards.
+  A second copy of the board in view (a phone showing the camera's live preview) breaks a solve. The doc's
+  example block is now the 12 x 7 size-code board.
+- `mvis board list` marks a code that has no board in `examples/boards` as "code only, no shipped board"
+  (`own:10x6`; `mvis board make --code own:10x6` still works).
+
+- **Fisheye edge views on every board** ([doc/fisheye_edge_views.md](doc/fisheye_edge_views.md)): chessboard,
+  ArUco grid, ChArUco, circle grid and coded dot board take `board.detection.edge_views` as AprilGrid does. In
+  camera-only runs `enabled: auto` now turns them on for any of these boards on a camera that solves to over 140°;
+  cam-IMU runs still need `enabled: true`. AprilGrid detections are unchanged, bit for bit.
+
+- **Detect once for EuRoC folders too**: the shared detection store (`input.cache_dir`, the same folder in the
+  camera-only and the cam-IMU config) now serves EuRoC image folders, not only ROS1 bags, so a cam-IMU run reuses
+  the camera-only run's detections. With edge views on, the cam-IMU run takes the camera-only run's edge-view
+  detections of the same frames (their rim views come from the camera-only run's lens model).
+
+### Changed
+
+- Fisheye edge views (AprilGrid): the plain detector now runs first on the native frame (`edge_views` `native.plain`, default true) and the LIT passes only add tags, so a run with edge views never finds less on the native frame than a run without. Before, the native passes ran at one image size and their own large-image threshold and lost tags the plain detector finds (Insight 9 AprilGrid 4-5 %, Insta360 X6 6-10 %). AprilGrid results of edge-view runs change; `native.plain: false` restores the old passes. The other boards already used their plain detector.
+
+- The board checks of `mvis check` moved into `mvis.boards.check`; their findings are unchanged.
+- **Detection runs on all cores by default**, for every board with a fixed geometry: unset
+  `board.detection.workers` now means `auto` (physical cores, capped by RAM) instead of one core. Detections are
+  unchanged. The `MVIS_DETECT_WORKERS` environment variable sets the default for runs started from a script that
+  runs several at once; `mvis regression --parallel N` sets it to each run's share of the cores; `workers: 0` in a
+  config keeps one core.
+- Camera-only runs on a fisheye camera that solves to over 140° now detect a chessboard, ArUco grid, ChArUco,
+  circle grid or coded dot board twice (plain pass, then edge pass), as AprilGrid runs already did; set
+  `edge_views: {enabled: false}` for one pass.
+
 ## [0.5.2] — 2026-12-26
 
 Files only: a worked circle grid example and the board to show on screen. No code change; results are the same as

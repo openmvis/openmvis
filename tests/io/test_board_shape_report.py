@@ -92,7 +92,7 @@ def test_camera_only_report_shows_board_shape_only_when_estimated():
             out = os.path.join(tmp, "report.html")
             generate_calibration_report(result=result, all_frames={0: []}, board=BOARD, calibrations={},
                                         image_sizes={0: (640, 480)}, title="t", output_path=out)
-            return open(out).read()
+            return open(out, encoding="utf-8").read()
 
     assert 'id="sec-board-shape"' not in html_for(None)
     h = _bowl(BOARD)

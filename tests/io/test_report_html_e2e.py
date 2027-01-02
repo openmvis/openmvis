@@ -96,8 +96,8 @@ def _assert_scripts_parse(html, tmp_path):
         if len(js) > 1_000_000:          # the inlined plotly.js bundle
             continue
         f = tmp_path / f"s{k}.js"
-        f.write_text(js)
-        r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+        f.write_text(js, encoding="utf-8")
+        r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         assert r.returncode == 0, r.stderr[:500]
 
 
@@ -220,9 +220,9 @@ def test_cam_only_report_two_cameras_end_to_end(tmp_path):
         overall_rms=0.3, board_poses=poses, board_pose_times=list(times),
         reference_camera=0)
     cfg = tmp_path / "run.yaml"
-    cfg.write_text("board:\n  board_type: apriltag\nsolve:\n  max_iterations: 15\n")
+    cfg.write_text("board:\n  board_type: apriltag\nsolve:\n  max_iterations: 15\n", encoding="utf-8")
     calib = tmp_path / "run_calib.yaml"
-    calib.write_text("cam0:\n  fx: 300.0\n")
+    calib.write_text("cam0:\n  fx: 300.0\n", encoding="utf-8")
     out = tmp_path / "report.html"
     generate_calibration_report(
         result=result, all_frames=frames, board=BOARD, calibrations={},
@@ -230,7 +230,7 @@ def test_cam_only_report_two_cameras_end_to_end(tmp_path):
         output_path=str(out), thumb_dir=tmp_path / "thumbnails",
         calibration_info={"config_path": str(cfg), "result_files": [str(calib)],
                           "corner_subsample": "top_left"})
-    html = out.read_text()
+    html = out.read_text(encoding="utf-8")
 
     _assert_balanced(html)
     _assert_scripts_parse(html, tmp_path)
@@ -283,12 +283,12 @@ def test_cam_imu_report_two_cameras_end_to_end(tmp_path):
         cam_data.append(dict(frames=frames, image_size=(W, H),
                              thumb_dir=tmp_path / f"c{c}" / "thumbnails"))
     res = tmp_path / "cam_imu.json"
-    res.write_text('{"ok": true}')
+    res.write_text('{"ok": true}', encoding="utf-8")
     out = tmp_path / "cam_imu_report.html"
     write_cam_imu_report(r, html_path=str(out), board=BOARD,
                          config="solve:\n  max_iterations: 40\n",
                          cam_data=cam_data, result_files=[str(res)])
-    html = out.read_text()
+    html = out.read_text(encoding="utf-8")
 
     _assert_balanced(html)
     _assert_scripts_parse(html, tmp_path)
@@ -303,7 +303,7 @@ def test_cam_imu_report_two_cameras_end_to_end(tmp_path):
         assert len(c["uvo"]) == n + 1 and len(c["ids"]) == n and len(c["outline"]) == n
         assert c["jpg"] and len(c["jpg"]) == len(c["jpg_idx"])      # frames stay in the report
     assert [c["name"] for c in rig["cams"]] == ["cam0", "cam1"] and all(len(c["rim"]) >= 16 for c in rig["cams"])
-    side = json.loads((tmp_path / "cam_imu_views.json").read_text())
+    side = json.loads((tmp_path / "cam_imu_views.json").read_text(encoding="utf-8"))
     assert all("jpg" not in c for c in side["scene"]["cams"]) and "/9j/" not in json.dumps(side)
     assert side["scene"]["cams"][0]["uvb"] == scene["cams"][0]["uvb"]
 

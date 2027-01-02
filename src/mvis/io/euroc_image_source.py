@@ -66,7 +66,7 @@ class EurocImageSource(DataSource):
             raise FileNotFoundError(f"EuRoC data/ dir not found: {self._img_dir}")
 
         entries: list[tuple[int, Path]] = []
-        with open(csv_path) as f:
+        with open(csv_path, encoding="utf-8") as f:
             for raw in f:
                 line = raw.strip()
                 if not line or line.startswith("#"):

@@ -93,7 +93,7 @@ def test_discover_batch_results_keeps_numbered_dirs_only(tmp_path):
     from mvis.recalib.result_metrics import discover_batch_results
     for name in ("bag02", "bag01", "mic07", "bag09_t265_2_only", "other"):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "cam_imu.json").write_text(json.dumps({"id": name}))
+        (tmp_path / name / "cam_imu.json").write_text(json.dumps({"id": name}), encoding="utf-8")
     (tmp_path / "bag03").mkdir()                                       # no result
     got = discover_batch_results(str(tmp_path))
     assert got == [("01", {"id": "bag01"}), ("02", {"id": "bag02"}), ("07", {"id": "mic07"})]

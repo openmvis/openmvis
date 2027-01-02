@@ -55,7 +55,7 @@ def _refuse(path, run_id, why: str):
 
 def _from_summary(summary, cache_dir):
     """(path, run_id, content_hash, config_sha256) named by a `cam_imu.json`."""
-    with open(summary) as f:
+    with open(summary, encoding="utf-8") as f:
         mv = (json.load(f).get("mvisdb") or {})
     if "run_id" not in mv:
         raise MvisDbTwinError(f"{summary} names no stored run"

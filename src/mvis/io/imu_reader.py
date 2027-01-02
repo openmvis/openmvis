@@ -37,7 +37,7 @@ def euroc_imu_values(row):
 
 def euroc_imu_rows(path):
     """Yield ``(t_s, w, a)`` for every data row of a EuRoC IMU csv (``t = int(t_ns) * 1e-9``)."""
-    for row in csv.reader(open(path)):
+    for row in csv.reader(open(path, encoding="utf-8")):
         if row and not row[0].startswith("#"):
             w, a = euroc_imu_values(row)
             yield int(row[0]) * 1e-9, w, a

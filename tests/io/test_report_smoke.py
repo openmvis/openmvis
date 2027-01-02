@@ -80,7 +80,7 @@ def test_generate_calibration_report_runs_motion_path():
         )
         assert os.path.exists(out)
         assert os.path.getsize(out) > 2000   # a real, non-trivial report
-        with open(out) as f:
+        with open(out, encoding="utf-8") as f:
             assert "<!DOCTYPE html>" in f.read()
 
 
@@ -106,7 +106,7 @@ def test_data_quality_section_folded_by_default():
             board=Chessboard(rows=7, cols=5, square_size=0.03),
             calibrations={}, image_sizes={0: (640, 480)},
             title="fold", output_path=out)
-        html = open(out).read()
+        html = open(out, encoding="utf-8").read()
     i = html.index("Calibration Data Quality</h2>")
     nxt = html.index("<h2>", i)
     body = html[i:nxt]
@@ -130,9 +130,9 @@ def test_result_files_and_config_folded_like_cam_imu():
         board_pose_times=[0.0, 0.1], reference_camera=0)
     with tempfile.TemporaryDirectory() as tmp:
         cfg = os.path.join(tmp, "run.yaml")
-        open(cfg, "w").write("solve:\n  max_iterations: 15\n")
+        open(cfg, "w", encoding="utf-8").write("solve:\n  max_iterations: 15\n")
         calib = os.path.join(tmp, "x_calib.yaml")
-        open(calib, "w").write("cam0:\n  fx: 500.0\n")
+        open(calib, "w", encoding="utf-8").write("cam0:\n  fx: 500.0\n")
         out = os.path.join(tmp, "report.html")
         generate_calibration_report(
             result=result, all_frames={0: []},
@@ -140,7 +140,7 @@ def test_result_files_and_config_folded_like_cam_imu():
             calibrations={}, image_sizes={0: (640, 480)}, title="t",
             output_path=out,
             calibration_info={"config_path": cfg, "result_files": [calib]})
-        html = open(out).read()
+        html = open(out, encoding="utf-8").read()
     assert "OpenMVIS" in html
     i_res = html.index('id="sec-results"')
     i_cfg = html.index('id="sec-config"')
@@ -172,7 +172,7 @@ def _appendix_report(tmp, **kw):
         result=result, all_frames={0: frames}, board=Chessboard(rows=7, cols=5, square_size=0.03),
         calibrations={}, image_sizes={0: (640, 480)}, title="appendix", output_path=out,
         all_detection_images={0: thumbs}, **kw)
-    return open(out).read()
+    return open(out, encoding="utf-8").read()
 
 
 def test_lowest_detection_appendix_off_by_default():

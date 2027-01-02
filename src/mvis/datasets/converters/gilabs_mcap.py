@@ -181,7 +181,7 @@ def main():
         sys.exit(3)
     imu.sort()
     assert all(b[0] > a[0] for a, b in zip(imu, imu[1:])), "duplicate IMU stamps"
-    with open(out / "imu.csv", "w", newline="") as f:
+    with open(out / "imu.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["timestamp", "omega_x", "omega_y", "omega_z",
                     "alpha_x", "alpha_y", "alpha_z"])

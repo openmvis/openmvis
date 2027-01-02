@@ -25,11 +25,11 @@ CONFIG = ROOT / "examples" / "quickstart" / "cam_imu_virig_april_01_lite.yaml"
 
 
 def test_quickstart_config_reads_only_files_beside_it():
-    prior = yaml.safe_load(CONFIG.read_text())["camera_input"]["path"]
+    prior = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["camera_input"]["path"]
     assert prior.startswith("examples/quickstart/"), "examples/regression is not in the public repository"
     assert (ROOT / prior).is_file()
-    assert "examples/regression" not in CONFIG.read_text()
+    assert "examples/regression" not in CONFIG.read_text(encoding="utf-8")
 
 
 def test_readme_quick_start_names_the_config():
-    assert "examples/quickstart/cam_imu_virig_april_01_lite.yaml" in (ROOT / "README.md").read_text()
+    assert "examples/quickstart/cam_imu_virig_april_01_lite.yaml" in (ROOT / "README.md").read_text(encoding="utf-8")

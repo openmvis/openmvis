@@ -73,7 +73,7 @@ def test_latching_and_callerid_preserved(tmp_path):
 
     out = str(tmp_path / "corrected.bag")
     calib_file = tmp_path / "calib.yaml"
-    calib_file.write_text("model: identity\n")
+    calib_file.write_text("model: identity\n", encoding="utf-8")
     rig = _identity_rig()
     rig._src_path = str(calib_file)
 

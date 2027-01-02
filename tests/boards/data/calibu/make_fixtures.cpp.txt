@@ -1,0 +1,16 @@
+// Calibu-written boards as reader fixtures: TargetGridDot::SaveEPS (calib app style, id bar 213),
+// TargetGridDot::SaveSVG, RandomGrid::SaveEPS (270 rotate). Spacing 0.254/18 m, radii 3 / 5 mm, pt per m 2834.64567.
+#include <calibu/target/TargetGridDot.h>
+#include <calibu/target/RandomGrid.h>
+#include <string>
+int main(int argc, char** argv) {
+  const std::string d = argv[1];
+  const double s = 0.254 / 18, r0 = 0.003, r1 = 0.005, ppu = 2834.64567;
+  calibu::TargetGridDot t71(s, Eigen::Vector2i(19, 10), 71);       // grid_size is (cols, rows)
+  t71.SaveEPS(d + "/calibu_seed71_10x19.eps", Eigen::Vector2d(0, 0), r0, r1, ppu, 213);
+  t71.SaveSVG(d + "/calibu_seed71_10x19.svg", r0, r1);
+  calibu::TargetGridDot t14(s, Eigen::Vector2i(14, 10), 14);
+  t14.SaveSVG(d + "/calibu_seed14_10x14.svg", r0, r1);
+  calibu::SaveEPS(d + "/calibu_randomgrid_seed14_10x14.eps", calibu::MakePattern(10, 14, 14), Eigen::Vector2d(0, 0), s,
+                  r0, r1, ppu, 0);
+}

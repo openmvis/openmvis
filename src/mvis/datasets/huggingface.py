@@ -115,7 +115,7 @@ def build_dataset_card(dataset: CalibrationDataset,
         digest = ""
         sidecar = path.with_suffix(".provenance.json")
         if sidecar.exists():
-            digest = json.loads(sidecar.read_text()).get("source_sha256") or ""
+            digest = json.loads(sidecar.read_text(encoding="utf-8")).get("source_sha256") or ""
         lines.append(f"| `{path.name}` | {path.stat().st_size/1e9:.2f} GB "
                      f"| {digest[:16]} |")
     if dataset.notes:
@@ -147,7 +147,7 @@ def upload_sources_markdown(*, repo: str = HF_DATASET_REPO,
     attribution file every dataset card points at. Returns the remote path."""
     with tempfile.TemporaryDirectory() as tmp:
         sources = Path(tmp) / "SOURCES.md"
-        sources.write_text(build_sources_markdown())
+        sources.write_text(build_sources_markdown(), encoding="utf-8")
         runner(["hf", "upload", repo, str(sources), SOURCES_PATH,
                 "--repo-type", "dataset"],
                check=True)
@@ -193,7 +193,7 @@ def upload_dataset_to_huggingface(dataset: CalibrationDataset, *,
         with tempfile.TemporaryDirectory() as tmp:
             card = Path(tmp) / "README.md"
             card.write_text(build_dataset_card(dataset, card_files,
-                                               version_stamp=version_stamp))
+                                               version_stamp=version_stamp), encoding="utf-8")
             runner(["hf", "upload", repo, str(card),
                     f"{CONVERTED_PREFIX}/{dataset.key}/README.md",
                     "--repo-type", "dataset"],

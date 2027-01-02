@@ -21,6 +21,10 @@ from mvis.detection.board import Board
 from mvis.core.config import BoardConfig
 
 
+# boards with a fixed geometry: every one takes board.detection.edge_views and workers
+EDGE_VIEW_BOARDS = ("apriltag", "chessboard", "aruco", "charuco", "dotboard", "coded_dotboard")
+
+
 def create_board(config: BoardConfig) -> Board:
     """Create a Board instance from configuration.
 
@@ -30,6 +34,15 @@ def create_board(config: BoardConfig) -> Board:
     Returns:
         Board instance.
     """
+    board = _create_board(config)
+    if config.board_type in EDGE_VIEW_BOARDS and config.board_type != "apriltag":
+        det = getattr(config, "detection", None)     # AprilTagBoard takes its block itself
+        if det is not None:
+            board._init_edge_views(det.edge_views, det.workers)
+    return board
+
+
+def _create_board(config: BoardConfig) -> Board:
     if config.board_type == "chessboard":
         from mvis.detection.chessboard import Chessboard
 
@@ -114,5 +127,16 @@ def create_board(config: BoardConfig) -> Board:
             min_tag_px=config.detection.min_tag_px,
             refine_subpixel=config.refine_subpixel,
         )
+    elif config.board_type == "coded_dotboard":
+        from mvis.boards.spec import CodedDotboardSpec
+        from mvis.detection.coded_dot_board import CodedDotBoard, HollowCodedDotBoard
+
+        # the code from its one source (inline, file, Calibu seed or preset); a preset sets rows, cols and sizes
+        sp = CodedDotboardSpec.from_board_config(config)
+        if sp.code_kind == "hollow":
+            return HollowCodedDotBoard(sp.rows, sp.cols, sp.square_size, sp.dot_diameter, sp.hole_diameter,
+                                       sp.code_str, sp.min_block)
+        return CodedDotBoard(sp.rows, sp.cols, sp.square_size, sp.dot_diameter, sp.dot_diameter_small,
+                             sp.code_str, sp.min_block)
     else:
         raise ValueError(f"Unknown board type: {config.board_type}")

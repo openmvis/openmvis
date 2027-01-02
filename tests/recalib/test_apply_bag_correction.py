@@ -74,7 +74,7 @@ def test_apply_writes_corrected_imu_and_shifted_cam_stamps(tiny_bag, tmp_path):
 
     # provide a real provenance src path (apply also tolerates <unknown>)
     calib_file = tmp_path / "calib.yaml"
-    calib_file.write_text("model: test\n")
+    calib_file.write_text("model: test\n", encoding="utf-8")
     rig._src_path = str(calib_file)
 
     # 2. run the REAL orchestrator

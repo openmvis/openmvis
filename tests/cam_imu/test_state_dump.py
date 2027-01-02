@@ -253,11 +253,11 @@ def test_cli_script_exit_codes(tmp_path):
     script = _COMPARE_SCRIPT
     env = dict(os.environ, PYTHONPATH=os.path.join(_ROOT, "src"))
     r = subprocess.run([sys.executable, script, pa, pb, "--exact"], env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 1 and "RESULT: FAIL" in r.stdout, r.stdout + r.stderr
     r = subprocess.run([sys.executable, script, pa, pb], env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0 and "RESULT: PASS" in r.stdout, r.stdout + r.stderr
     r = subprocess.run([sys.executable, script, pa, pa, "--exact"], env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0 and "RESULT: PASS" in r.stdout, r.stdout + r.stderr

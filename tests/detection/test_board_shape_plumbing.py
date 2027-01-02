@@ -114,7 +114,7 @@ input:
 board: {board_type: apriltag, rows: 2, cols: 2, tag_size: 0.05, tag_spacing: 0.3}
 estimate: {board_points: true}
 output: {path: /tmp/x.yaml}
-""")
+""", encoding="utf-8")
     c = CamRunConfig.from_yaml(str(cfg))
     assert c.optimizer.optimize_board_points is True
 
@@ -125,7 +125,7 @@ def test_heights_file_yaml_and_npz(tmp_path):
     pts = _grid()
     h = np.linspace(-0.003, 0.003, len(pts))
     y = tmp_path / "calibration.yaml"
-    y.write_text(yaml.safe_dump({"board_shape": {"heights_m": h.tolist()}}))
+    y.write_text(yaml.safe_dump({"board_shape": {"heights_m": h.tolist()}}), encoding="utf-8")
     out = apply_board_heights(pts, SimpleNamespace(heights_file=str(y)))
     assert np.allclose(out[:, 2], h) and np.allclose(out[:, :2], pts[:, :2])
     z = tmp_path / "warp.npz"
@@ -145,10 +145,10 @@ def test_board_points_is_honoured_without_a_warning(tmp_path, caplog, value):
     board = "board: {board_type: apriltag, rows: 6, cols: 6, tag_size: 0.03, tag_spacing: 0.3}\n"
     est = f"estimate: {{board_points: {str(value).lower()}}}\n"
     cam = tmp_path / "cam.yaml"
-    cam.write_text("input: {cameras: []}\n" + board + "solve: {}\n" + est)
+    cam.write_text("input: {cameras: []}\n" + board + "solve: {}\n" + est, encoding="utf-8")
     imu = tmp_path / "imu.yaml"
     imu.write_text("input: {format: euroc, path: x}\n" + board
-                   + "camera_input: {path: y}\nsolve: {}\noutput: {path: z.json}\n" + est)
+                   + "camera_input: {path: y}\nsolve: {}\noutput: {path: z.json}\n" + est, encoding="utf-8")
     with caplog.at_level("WARNING", logger="mvis"):
         assert CamRunConfig.from_yaml(str(cam)).optimizer.optimize_board_points is value
         assert CamImuRunConfig.from_yaml(str(imu)).solve.estimate_board_heights is value

@@ -140,7 +140,7 @@ def _with_biases(result_json: str) -> dict:
     ``load_rig_calib`` (the json itself carries no biases). Aux biases are matched to ``imus[]``
     by name. A calib YAML ``load_rig_calib`` can't parse (e.g. a model-less ``xi``) is skipped
     rather than crashing the report."""
-    with open(result_json) as f:
+    with open(result_json, encoding="utf-8") as f:
         d = json.load(f)
     cy = _calib_yaml(result_json)
     if cy and os.path.exists(cy):
@@ -206,7 +206,7 @@ def run_roundtrip(config_path: str, *, out: str | None = None, keep_corrected: b
 
     print("== [2/3] apply-calib (correct the bag) ==", flush=True)
     rcpath = f"{out}/recalib.yaml"
-    with open(rcpath, "w") as f:
+    with open(rcpath, "w", encoding="utf-8") as f:
         yaml.safe_dump({"calib": fcalib, "input": bag, "output": corrected,
                         "remove_bias": not keep_bias}, f)
     # this interpreter's MVIS, not whatever `mvis` is on PATH (unset when mvis is run by its full path)
@@ -223,9 +223,9 @@ def run_roundtrip(config_path: str, *, out: str | None = None, keep_corrected: b
                            _with_biases(f"{out}/recal/cam_imu.json"))
     txt = format_roundtrip_report(rep)
     print("\n" + txt)
-    with open(f"{out}/report.txt", "w") as f:
+    with open(f"{out}/report.txt", "w", encoding="utf-8") as f:
         f.write(txt)
-    with open(f"{out}/report.json", "w") as f:
+    with open(f"{out}/report.json", "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
 
     if not keep_corrected and os.path.exists(corrected):

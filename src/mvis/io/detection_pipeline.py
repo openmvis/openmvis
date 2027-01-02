@@ -460,15 +460,18 @@ class DetectionPipeline:
         return results, dict(sorted(sizes.items())), counts
 
     def _store_streams(self, loader) -> dict[int, tuple[str, str]] | None:
-        """``{camera_id: (bag, topic)}`` when the shared store applies (a store is
-        configured and every camera reads a ROS1 bag topic), else ``None``."""
+        """``{camera_id: (source, topic)}`` when the shared store applies (a store is
+        configured and every camera reads a ROS1 bag topic or an EuRoC folder), else
+        ``None``. EuRoC: source = the camera folder, topic = ``stream_store.EUROC_TOPIC``."""
         if self._stream_store is None:
             return None
+        from mvis.io.stream_store import EUROC_TOPIC
         cams = getattr(getattr(loader, "_config", None), "cameras", None) or []
-        if not cams or any(c.source_type not in _ROS1_TYPES
-                           or not c.topic for c in cams):
+        if not cams or any((c.source_type not in _ROS1_TYPES or not c.topic)
+                           and c.source_type != "euroc" for c in cams):
             return None
-        return {c.camera_id: (c.source_path, c.topic)
+        return {c.camera_id: ((c.source_path, EUROC_TOPIC) if c.source_type == "euroc"
+                              else (c.source_path, c.topic))
                 for c in sorted(cams, key=lambda c: c.camera_id)}
 
     def _stream_store_lookup(self, streams):
@@ -782,6 +785,9 @@ class DetectionPipeline:
         target_hz: float | dict,
     ) -> DetectionResult:
         """Apply rate + diversity subsampling on detected frames."""
+        ev = getattr(self._board, "edge_views", None)
+        if ev is not None:
+            ev.log_fit()                 # single-core detection: what the board-fit filter dropped
         from mvis.io.frame_selector import (
             co_observed_selection,
             subsample_frames_by_hz,

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Chessboard 10 x 7 squares (9 x 6 inner corners), square 18.00 mm
+# For chessboard_10x7_A4.pdf printed at 100 % (actual size, no 'fit to page').
+# Ruler check: 180.0 mm across, 126.0 mm down (outer edges of the pattern, across and down).
+# If yours differ: mvis board check chessboard_10x7_A4_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# rows and cols count inner corners (squares - 1).
+board:
+  board_type: chessboard
+  rows: 6
+  cols: 9
+  square_size: 0.018

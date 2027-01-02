@@ -57,7 +57,7 @@ def test_writer_emits_the_keys_only_when_there_is_something_to_say(tmp_path):
     new, old = tmp_path / "n.yaml", tmp_path / "o.yaml"
     OutputWriter.write_calibration_yaml(_result(True), str(new))
     OutputWriter.write_calibration_yaml(_result(False), str(old))
-    a, b = yaml.safe_load(new.read_text()), yaml.safe_load(old.read_text())
+    a, b = yaml.safe_load(new.read_text(encoding="utf-8")), yaml.safe_load(old.read_text(encoding="utf-8"))
     assert {"board_shape", "board_point_bias"} <= set(a) and not {"board_shape", "board_point_bias"} & set(b)
     assert a["cameras"][0]["rolling_shutter_readout_sigma"] == 1e-4
     assert "rolling_shutter_readout_sigma" not in b["cameras"][0]
@@ -78,7 +78,7 @@ def test_regenerate_html_does_not_take_the_sidecar_for_a_result(tmp_path, monkey
     from mvis.analysis import regenerate_html as rh
     read = []
     monkeypatch.setattr(rh, "_result_from_yaml", lambda p: read.append(p) or _result(False))
-    (tmp_path / "cam_imu_calib.yaml").write_text("cameras: []\n")
+    (tmp_path / "cam_imu_calib.yaml").write_text("cameras: []\n", encoding="utf-8")
     write_board_shape(HEIGHTS, str(tmp_path / "cam_imu_board_shape.yaml"), "x.bag")
     assert rh.regenerate_one(tmp_path) is False
     assert not read and not list(tmp_path.glob("*.html"))
@@ -109,7 +109,7 @@ def _summary(tmp_path, with_shape):
     if with_shape:
         d["board"]["shape"] = write_board_shape(HEIGHTS, str(tmp_path / "cam_imu_board_shape.yaml"), "x.bag")
     p = tmp_path / ("s.json" if with_shape else "p.json")
-    p.write_text(json.dumps(d))
+    p.write_text(json.dumps(d), encoding="utf-8")
     return p, d
 
 
@@ -131,7 +131,7 @@ def test_sidecar_is_a_valid_heights_file(tmp_path):
     pts = np.zeros((N, 3))
     out = apply_board_heights(pts, SimpleNamespace(heights_file=str(p)))
     assert np.allclose(out[:, 2], HEIGHTS["heights_m"])
-    assert yaml.safe_load(p.read_text())["board_shape"]["sigma_m"] is None
+    assert yaml.safe_load(p.read_text(encoding="utf-8"))["board_shape"]["sigma_m"] is None
 
 
 def test_cam_imu_html_and_text_report_with_heights_in_diagnostics():
@@ -155,7 +155,7 @@ def _gen_stats(results, baselines, out):
     env = dict(os.environ, MVIS_BASELINES=str(baselines))
     subprocess.run([sys.executable, str(REPO / "scripts/regression_report/gen_stats.py"), "--results", str(results),
                     "--out", str(out)], check=True, env=env, capture_output=True)
-    return json.loads(out.read_text())
+    return json.loads(out.read_text(encoding="utf-8"))
 
 
 def test_gen_stats_output_does_not_depend_on_the_new_keys(tmp_path):
@@ -165,9 +165,9 @@ def test_gen_stats_output_does_not_depend_on_the_new_keys(tmp_path):
         (base / mode).mkdir(parents=True)
     rs, imu = ["stereo_rs_bag1", "stereo_rs_bag2"], ["imu1", "imu2"]
     for coll in rs:
-        (base / "cam" / f"mvis_elp__{coll}.json").write_text('{"reproj_rms_px": 0.3}')
+        (base / "cam" / f"mvis_elp__{coll}.json").write_text('{"reproj_rms_px": 0.3}', encoding="utf-8")
     for coll in imu:
-        (base / "cam_imu" / f"tum_vi_raw__{coll}.json").write_text('{"reproj_rms_px": 0.3}')
+        (base / "cam_imu" / f"tum_vi_raw__{coll}.json").write_text('{"reproj_rms_px": 0.3}', encoding="utf-8")
     stats = []
     for new_keys in (False, True):
         root = tmp_path / f"r{int(new_keys)}"
@@ -185,8 +185,8 @@ def test_gen_stats_output_does_not_depend_on_the_new_keys(tmp_path):
             if new_keys:
                 summary["board"]["shape"] = write_board_shape(HEIGHTS, str(d / "cam_imu_board_shape.yaml"), "x.bag")
                 summary["board"]["shape"]["file"] = "cam_imu_board_shape.yaml"
-            (d / "cam_imu.json").write_text(json.dumps(summary))
-            (d / "cam_imu_calib.yaml").write_text(yaml.safe_dump(cy))
+            (d / "cam_imu.json").write_text(json.dumps(summary), encoding="utf-8")
+            (d / "cam_imu_calib.yaml").write_text(yaml.safe_dump(cy), encoding="utf-8")
         stats.append(_gen_stats(root, base, tmp_path / f"s{int(new_keys)}.json"))
     assert stats[0]["cam/mvis_elp/stereo_rs"]["stats"]["cam0.tr_ms"][0] == pytest.approx(30.0)
     assert stats[0]["cam_imu/tum_vi_raw/imu"]["stats"]["cam0.fx"][0] == 500.0
@@ -198,4 +198,4 @@ def test_board_shape_writer_creates_a_missing_output_folder(tmp_path):
     path = tmp_path / "fresh" / "row" / "cam_imu_board_shape.yaml"
     out = write_board_shape(HEIGHTS, str(path), "x.bag")
     assert path.exists() and out["file"] == str(path)
-    assert len(yaml.safe_load(path.read_text())["board_shape"]["heights_m"]) == N
+    assert len(yaml.safe_load(path.read_text(encoding="utf-8"))["board_shape"]["heights_m"]) == N

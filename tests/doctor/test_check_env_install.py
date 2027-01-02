@@ -33,15 +33,15 @@ def _by_id(findings):
 def _site_packages(tmp_path):
     pkg = tmp_path / "venv" / "lib" / "python3.11" / "site-packages" / "mvis"
     pkg.mkdir(parents=True)
-    (pkg / "__init__.py").write_text("")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
     return pkg / "__init__.py"
 
 
 def _checkout(tmp_path, name="repo"):
     repo = tmp_path / name
     (repo / "src" / "mvis").mkdir(parents=True)
-    (repo / "pyproject.toml").write_text("[project]\nname = 'pymvis'\n")
-    (repo / "src" / "mvis" / "__init__.py").write_text("")
+    (repo / "pyproject.toml").write_text("[project]\nname = 'pymvis'\n", encoding="utf-8")
+    (repo / "src" / "mvis" / "__init__.py").write_text("", encoding="utf-8")
     return repo
 
 

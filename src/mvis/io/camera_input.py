@@ -94,7 +94,7 @@ def _fit_coeffs(model: str, coeffs: list[float]) -> list[float]:
 
 def load_camera_intrinsics(path: str, topic_template: str = "/{name}/image_raw") -> list[dict]:
     """Detect format and return normalized per-camera intrinsics (cam order)."""
-    doc = yaml.safe_load(open(path))
+    doc = yaml.safe_load(open(path, encoding="utf-8"))
     if isinstance(doc, dict) and "cameras" in doc:        # MVIS *_calib.yaml
         return _from_mvis(doc, topic_template)
     if isinstance(doc, dict) and any(k.startswith("cam") for k in doc):  # Kalibr camchain

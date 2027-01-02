@@ -52,7 +52,7 @@ def test_cam_help_says_only_mvis_folders_are_cleared(monkeypatch, capsys):
 def test_calibrate_cam_turns_a_refused_run_folder_into_an_exit_message(monkeypatch, tmp_path):
     cfg = tmp_path / "cam.yaml"
     cfg.write_text("mode: cam\ninput:\n  cameras:\n    - {camera_id: 0}\n"
-                   f"output:\n  file: {tmp_path / 'calib.yaml'}\n")
+                   f"output:\n  file: {tmp_path / 'calib.yaml'}\n", encoding="utf-8")
 
     from mvis.calibration.cam_run import OutputDirRefused
 
@@ -72,7 +72,7 @@ def test_other_file_exists_errors_keep_their_traceback(monkeypatch, tmp_path):
     deep inside the run (e.g. result_file's parent being a file) stays a traceback."""
     cfg = tmp_path / "cam.yaml"
     cfg.write_text("mode: cam\ninput:\n  cameras:\n    - {camera_id: 0}\n"
-                   f"output:\n  file: {tmp_path / 'calib.yaml'}\n")
+                   f"output:\n  file: {tmp_path / 'calib.yaml'}\n", encoding="utf-8")
 
     def other(path, output, result_file=None):
         raise FileExistsError("[Errno 17] File exists: 'calib.yaml'")

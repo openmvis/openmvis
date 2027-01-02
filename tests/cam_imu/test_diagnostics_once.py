@@ -167,7 +167,7 @@ def test_corner_table_single_all_guarded_frame():
     rms, cam = table.frame_rms()
     px, pc = table.pooled()
     assert rms.shape == (1,) and np.isnan(rms[0]) and _eq(cam, np.array([1]))
-    assert px.shape == (0,) and pc.shape == (0,) and pc.dtype == np.int64
+    assert px.shape == (0,) and pc.shape == (0,) and pc.dtype == np.dtype(int)   # int32 on Windows
     rms_ref, _ = ref_diagnostics._reproj_rms(sel, values)
     px_ref, pc_ref = ref_diagnostics._reproj_corner_norms(sel, values)
     assert _eq(rms, rms_ref) and _eq(px, px_ref) and _eq(pc, pc_ref)

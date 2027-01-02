@@ -87,7 +87,7 @@ def _mav0(tmp_path, subdirs=("imu0", "imu1"), n=400, seed=1):
     rng = np.random.default_rng(seed)
     for s in subdirs:
         os.makedirs(tmp_path / s)
-        with open(tmp_path / s / "data.csv", "w", newline="") as f:
+        with open(tmp_path / s / "data.csv", "w", newline="", encoding="utf-8") as f:
             wr = csv.writer(f)
             f.write("#timestamp [ns],w_RS_S_x [rad s^-1],w_y,w_z,a_x [m s^-2],a_y,a_z\n")
             for k in rng.permutation(n):
@@ -105,7 +105,7 @@ def _old_euroc(mav0_dir, subdirs, lo=None, hi=None, strip=False):
     for ims in subdirs:
         sub = ims.strip("/").split("/")[0] if strip else ims
         d = dict(topic=sub, name=sub, t=[], w=[], a=[])
-        for row in csv.reader(open(os.path.join(mav0_dir, sub, "data.csv"))):
+        for row in csv.reader(open(os.path.join(mav0_dir, sub, "data.csv"), encoding="utf-8")):
             if not row or row[0].startswith("#"):
                 continue
             t = int(row[0]) * 1e-9

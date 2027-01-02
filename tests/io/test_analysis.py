@@ -124,7 +124,7 @@ class TestHtmlReport:
                 title="test",
                 output_path=out,
             )
-            with open(out) as f:
+            with open(out, encoding="utf-8") as f:
                 html = f.read()
 
         assert "P90 (px)" in html

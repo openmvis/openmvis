@@ -50,9 +50,10 @@ class DetectionConfig:
     large_image_threshold: float | None = None
     # bit-identical aprilgrid fast paths (detection/aprilgrid_fast.py); not in the cache key
     fast_paths: bool = True
-    # detection worker processes for the cam-IMU loaders and camera-only runs
-    # (io/detect_pool.py): None = serial, or `auto` when edge views are on; `auto` =
-    # physical cores; 0 = serial. Pool output equals serial detection; not in the cache key.
+    # detection worker processes for the cam-IMU loaders and camera-only runs, every board
+    # with a fixed geometry (io/detect_pool.py): None = the MVIS_DETECT_WORKERS environment
+    # variable, else `auto`; `auto` = physical cores, RAM-capped; 0 = serial. Pool output
+    # equals serial detection; not in the cache key.
     workers: int | str | None = None
     # fisheye edge views (detection/fisheye_edge, doc/fisheye_edge_views.md):
     # {enabled: auto | true | false, preset, defaults, cameras, runtime}. auto (default): camera-only
@@ -84,8 +85,23 @@ class BoardConfig:
     # ChArUco: refine each corner with cv2.cornerSubPix (OpenCV's own are ~0.5 px off).
     # Not `refine_subpixel`, which is ArUco marker-corner refinement.
     charuco_refine: bool = True
-    # Dot board (board_type: dotboard): dot diameter in metres, for the output only
+    # Dot board (board_type: dotboard): dot diameter in metres, for the output only.
+    # Coded dot board (board_type: coded_dotboard): the large dot (code bit 1).
     dot_diameter: float = 0.0
+    # Coded dot board (board_type: coded_dotboard; mvis.boards.spec): square_size is the FULL centre-to-centre
+    # spacing (unlike dotboard), dot_diameter_small the small dot (bit 0). Exactly one code source: `code`
+    # (rows of 0/1, row 0 at the top), `pattern_file`, `calibu_seed` (rows x cols from Calibu's MakePattern)
+    # or `calibu_preset` (small | letter | medium | large; sets rows, cols and sizes).
+    dot_diameter_small: float = 0.0
+    code: str | None = None
+    pattern_file: str | None = None
+    calibu_seed: int | None = None
+    calibu_preset: str | None = None
+    # code_kind: size (1 = large dot, 0 = small dot) or hollow (every dot is dot_diameter; 1 = ring with a
+    # round hole of hole_diameter, 0 = solid dot; no dot_diameter_small)
+    code_kind: str = "size"
+    hole_diameter: float = 0.0
+    min_block: int | None = None       # smallest k x k block that may identify; default from the code
     refine_subpixel: bool = False
     # Measured board shape: YAML with `board_shape.heights_m`
     # (one out-of-plane height per corner, as `mvis cam` writes with
@@ -393,7 +409,7 @@ class CalibrationConfig:
     @classmethod
     def _legacy_from_yaml(cls, path: str) -> "CalibrationConfig":
         """Legacy parser — kept for backward compatibility."""
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         config = cls()
         if "board" in data:
@@ -423,7 +439,7 @@ class CalibrationConfig:
     def to_yaml(self, path: str) -> None:
         """Save configuration to a YAML file."""
         from dataclasses import asdict
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             yaml.dump(asdict(self), f, default_flow_style=False, sort_keys=False)
 
 

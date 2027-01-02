@@ -51,6 +51,12 @@ def validate_config(config: CalibrationConfig) -> list[str]:
         problem = dictionary_problem(b.aruco_dict, b.rows, b.cols)
         if problem:
             errors.append(problem)
+    if b.board_type == "coded_dotboard":
+        from mvis.boards.spec import CodedDotboardSpec
+        try:
+            CodedDotboardSpec.from_board_config(b)
+        except (ValueError, OSError) as e:
+            errors.append(f"Coded dot board: {e}")
     if b.board_type == "dotboard":
         if b.rows < 3 or b.cols < 3:
             errors.append("Dot board needs at least 3 rows of 3 dots")

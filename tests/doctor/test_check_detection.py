@@ -49,8 +49,11 @@ def test_bad_values_fail():
     msgs = _ids(f, "fail")
     assert any("kb8" in m for m in msgs) and any("unknown key edge_views.defaults.image_circle" in m for m in msgs)
     assert any("views.rings" in m for m in msgs) and any("eucm needs 6" in m for m in msgs)
+    # every board with a fixed geometry takes edge views; feature-mode detectors do not
     f = check_detection(DetectionConfig(edge_views={"enabled": True}), board_type="charuco")
-    assert any("apriltag" in m for m in _ids(f, "fail"))
+    assert not any("board with a fixed geometry" in m for m in _ids(f, "fail"))
+    f = check_detection(DetectionConfig(edge_views={"enabled": True}), board_type="aruco_features")
+    assert any("board with a fixed geometry" in m for m in _ids(f, "fail"))
 
 
 def test_camera_keys_and_init_models():
@@ -84,7 +87,7 @@ def test_mvis_check_on_a_cam_imu_config(tmp_path):
     calib.write_text(yaml.safe_dump({"cam0": {"camera_model": "pinhole", "distortion_model": "equidistant",
                                               "intrinsics": [400, 400, 640, 512],
                                               "distortion_coeffs": [0, 0, 0, 0], "resolution": [1280, 1024],
-                                              "rostopic": "/cam0/image_raw"}}))
+                                              "rostopic": "/cam0/image_raw"}}), encoding="utf-8")
     (tmp_path / "mav0").mkdir()
     cfg = {"mode": "cam-imu",
            "input": {"format": "euroc", "path": str(tmp_path / "mav0"), "cam_topics": ["/cam0"],
@@ -96,12 +99,12 @@ def test_mvis_check_on_a_cam_imu_config(tmp_path):
            "camera_input": {"path": str(calib)},
            "output": {"path": str(tmp_path / "out" / "cam_imu.json")}}
     p = tmp_path / "c.yaml"
-    p.write_text(yaml.safe_dump(cfg))
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     found = {f.id: f for f in check_config(str(p))}
     assert found["board.detection.edge_views.cameras"].status == "warn"
     assert "config.unknown_key" not in found
     cfg["board"]["detection"]["edge_views"]["defaults"] = {"veiws": {}}
-    p.write_text(yaml.safe_dump(cfg))
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     assert any(f.status == "fail" and "veiws" in f.message for f in check_config(str(p)))
 
 
@@ -126,7 +129,7 @@ def test_per_ring_lists_need_matching_rings():
 
 def test_preset_file_unknown_keys(tmp_path):
     p = tmp_path / "p.yaml"
-    p.write_text("defaults:\n  views:\n    theta_max: 95\n")
+    p.write_text("defaults:\n  views:\n    theta_max: 95\n", encoding="utf-8")
     f = check_detection(DetectionConfig(edge_views={"enabled": True, "preset": str(p)}))
     assert any("theta_max" in m for m in _ids(f, "fail"))
 
@@ -154,7 +157,7 @@ def _cam_only_cfg(tmp_path, edge_views):
                      "detection": {"edge_views": edge_views}},
            "output": {"path": str(tmp_path / "out" / "calib.yaml")}}
     p = tmp_path / "c.yaml"
-    p.write_text(yaml.safe_dump(cfg))
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     return {f.id: f for f in check_config(str(p))}
 
 

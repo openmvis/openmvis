@@ -47,18 +47,18 @@ def test_cli_apply_calib_runs(tiny_bag, tmp_path):
                    "b_g": [0, 0, 0], "b_a": [0, 0, 0],
                    "imu_intr_xi": [0.0] * 24}]}
     calib = tmp_path / "calib.yaml"
-    calib.write_text(yaml.safe_dump(d))
+    calib.write_text(yaml.safe_dump(d), encoding="utf-8")
 
     mp = tmp_path / "map.yaml"
     mp.write_text(yaml.safe_dump({"base_imu_topic": "/imu0",
                                    "mapping": {"/imu0": "imu0",
-                                               "/cam0/image_raw": "cam0"}}))
+                                               "/cam0/image_raw": "cam0"}}), encoding="utf-8")
     out = tmp_path / "out.bag"
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib",
          "--calib", str(calib), "--in", str(tiny_bag), "--out", str(out),
          "--map", str(mp)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     assert out.exists() and (tmp_path / "out.bag.recalib.yaml").exists()
 
@@ -66,12 +66,12 @@ def test_cli_apply_calib_runs(tiny_bag, tmp_path):
 def test_apply_calib_auto_map(tiny_bag, tmp_path):
     """No --map given; calib has topics → auto-derive succeeds."""
     calib = tmp_path / "calib_topics.yaml"
-    calib.write_text(yaml.safe_dump(d_with_topics))
+    calib.write_text(yaml.safe_dump(d_with_topics), encoding="utf-8")
     out = tmp_path / "out_auto.bag"
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib",
          "--calib", str(calib), "--in", str(tiny_bag), "--out", str(out)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     assert out.exists() and (tmp_path / "out_auto.bag.recalib.yaml").exists()
 
@@ -79,15 +79,15 @@ def test_apply_calib_auto_map(tiny_bag, tmp_path):
 def test_apply_calib_config_file(tiny_bag, tmp_path):
     """--config YAML supplies calib/input/output; CLI auto-derives mapping."""
     calib = tmp_path / "calib_topics.yaml"
-    calib.write_text(yaml.safe_dump(d_with_topics))
+    calib.write_text(yaml.safe_dump(d_with_topics), encoding="utf-8")
     out = tmp_path / "out_cfg.bag"
     cfg = {"calib": str(calib), "input": str(tiny_bag), "output": str(out)}
     cfg_file = tmp_path / "recalib.yaml"
-    cfg_file.write_text(yaml.safe_dump(cfg))
+    cfg_file.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib",
          "-c", str(cfg_file)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     assert out.exists() and (tmp_path / "out_cfg.bag.recalib.yaml").exists()
 
@@ -99,14 +99,14 @@ def test_apply_calib_config_expands_dataset_var(tiny_bag, tmp_path):
     data.mkdir()
     shutil.copy(tiny_bag, data / "in.bag")
     calib = tmp_path / "calib_topics.yaml"
-    calib.write_text(yaml.safe_dump(d_with_topics))
+    calib.write_text(yaml.safe_dump(d_with_topics), encoding="utf-8")
     out = tmp_path / "out_var.bag"
     cfg_file = tmp_path / "recalib.yaml"
     cfg_file.write_text(yaml.safe_dump({"calib": str(calib), "input": "${MVIS_DATASETS}/in.bag",
-                                        "output": str(out)}))
+                                        "output": str(out)}), encoding="utf-8")
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib", "-c", str(cfg_file)],
-        capture_output=True, text=True, env={**os.environ, "MVIS_DATASETS": str(data)})
+        capture_output=True, text=True, env={**os.environ, "MVIS_DATASETS": str(data)}, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     assert out.exists()
 
@@ -114,13 +114,13 @@ def test_apply_calib_config_expands_dataset_var(tiny_bag, tmp_path):
 def test_apply_calib_default_output(tiny_bag, tmp_path):
     """No --out given → output defaults to <input>.corrected.bag."""
     calib = tmp_path / "calib_topics.yaml"
-    calib.write_text(yaml.safe_dump(d_with_topics))
+    calib.write_text(yaml.safe_dump(d_with_topics), encoding="utf-8")
     seq_bag = tmp_path / "seq.bag"
     shutil.copy(tiny_bag, seq_bag)
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib",
          "--calib", str(calib), "--in", str(seq_bag)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "seq.corrected.bag").exists()
 
@@ -137,12 +137,12 @@ def test_apply_calib_missing_topics_needs_map(tiny_bag, tmp_path):
                   "imu_intr_xi": [0.0] * 24}],
     }
     calib = tmp_path / "calib_no_topics.yaml"
-    calib.write_text(yaml.safe_dump(d_no_topics))
+    calib.write_text(yaml.safe_dump(d_no_topics), encoding="utf-8")
     out = tmp_path / "should_not_exist.bag"
     r = subprocess.run(
         [sys.executable, "-m", "mvis.cli.main", "apply-calib",
          "--calib", str(calib), "--in", str(tiny_bag), "--out", str(out)],
-        capture_output=True, text=True)
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert r.returncode != 0
     stderr = r.stderr + r.stdout
     assert "map" in stderr.lower() or "re-export" in stderr.lower(), stderr

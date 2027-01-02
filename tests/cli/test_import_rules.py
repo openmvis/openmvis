@@ -62,7 +62,7 @@ def test_r1_sqlite_only_in_manager_and_rows():
     for py in MVISDB.rglob("*.py"):
         if py.name in SQLITE_ALLOWED or py.parent.name in SQLITE_ALLOWED_DIRS:
             continue
-        if "sqlite3" in _imports_of(py.read_text()):
+        if "sqlite3" in _imports_of(py.read_text(encoding="utf-8")):
             offenders.append(py.name)
     assert offenders == [], f"sqlite3 imported outside manager/_rows: {offenders}"
 
@@ -70,7 +70,7 @@ def test_r1_sqlite_only_in_manager_and_rows():
 def test_r2_structure_imports_no_io_or_detection():
     banned_prefixes = ("mvis.io", "mvis.detection", "mvis.board", "mvis.calibration")
     for name in ("mvisdatabase.py", "spec.py", "__init__.py"):
-        imports = _imports_of((MVISDB / name).read_text())
+        imports = _imports_of((MVISDB / name).read_text(encoding="utf-8"))
         hits = [i for i in imports if i.startswith(banned_prefixes)]
         assert hits == [], f"{name} imports {hits}"
 
@@ -84,5 +84,5 @@ def test_r3_importing_structure_never_loads_manager_or_sqlite():
         "assert 'sqlite3' not in sys.modules, 'sqlite3 loaded by the structure'\n"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                       cwd=REPO)
+                       cwd=REPO, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr

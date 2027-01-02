@@ -67,7 +67,7 @@ def test_truth_is_perturbed(name):
 
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_no_private_strings(name):
-    text = " ".join(f.read_text() for f in example_dir(name).iterdir() if f.suffix in (".yaml", ".md"))
+    text = " ".join(f.read_text(encoding="utf-8") for f in example_dir(name).iterdir() if f.suffix in (".yaml", ".md"))
     assert "/home/" not in text
     # the examples ship in the public tree; the maintainers' generator, twin drivers and
     # regression manifests do not, so the text must not send a reader to them
@@ -90,12 +90,12 @@ def test_one_example_is_packaged():
 
 
 def test_every_example_has_a_licence():
-    reuse = tomllib.loads((ROOT / "REUSE.toml").read_text())
+    reuse = tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))
     paths = {p for a in reuse["annotations"] for p in a["path"]}
     for name in EXAMPLES:
         rel = example_dir(name).relative_to(ROOT).as_posix()
         assert f"{rel}/**" in paths, f"{rel} has no REUSE.toml entry"
-        head = (example_dir(name) / "setup.yaml").read_text().splitlines()[:4]
+        head = (example_dir(name) / "setup.yaml").read_text(encoding="utf-8").splitlines()[:4]
         lic = next(a["SPDX-License-Identifier"] for a in reuse["annotations"] if f"{rel}/**" in a["path"])
         assert f"# SPDX-License-Identifier: {lic}" in head
 

@@ -74,7 +74,7 @@ def test_kalibr_primitives_reachable_via_io_kalibr():
 
 # ---------- reading finished Kalibr runs, moved from scripts/regression_report/kalibr_io.py -------
 def _write_yaml(path, doc):
-    path.write_text(yaml.safe_dump(doc))
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
 
 
 _RT_IDENT = [[1.0, 0, 0, 0.1], [0, 1.0, 0, 0.0], [0, 0, 1.0, 0.0], [0, 0, 0, 1.0]]
@@ -109,7 +109,7 @@ M:
 
 def test_parse_results_reads_reproj_transform_and_shift(tmp_path):
     p = tmp_path / "r-results-imucam.txt"
-    p.write_text(_RESULTS_TXT)
+    p.write_text(_RESULTS_TXT, encoding="utf-8")
     res = parse_results(str(p))
     cam = res["cams"]["cam0"]
     assert (cam["reproj_mean"], cam["reproj_median"]) == (0.25, 0.2)
@@ -178,9 +178,9 @@ def test_parse_kalibr_camchain_pinhole_is_passed_through():
 
 def test_camera_only_needs_ok_status_and_chains_baselines(tmp_path):
     assert camera_only(str(tmp_path)) is None                  # no status file
-    (tmp_path / "kalibr_status.json").write_text('{"ok": false}')
+    (tmp_path / "kalibr_status.json").write_text('{"ok": false}', encoding="utf-8")
     assert camera_only(str(tmp_path)) is None                  # failed run
-    (tmp_path / "kalibr_status.json").write_text('{"ok": true}')
+    (tmp_path / "kalibr_status.json").write_text('{"ok": true}', encoding="utf-8")
     assert camera_only(str(tmp_path)) is None                  # no camchain
     cam = {"distortion_model": "radtan", "intrinsics": [1., 2., 3., 4.], "distortion_coeffs": [0., 0., 0., 0.],
            "resolution": [8, 6], "rostopic": "/cam0/image_raw"}
@@ -197,9 +197,9 @@ def test_camera_only_needs_ok_status_and_chains_baselines(tmp_path):
 
 
 def test_camera_only_refuses_an_ambiguous_directory(tmp_path):
-    (tmp_path / "kalibr_status.json").write_text('{"ok": true}')
-    (tmp_path / "a-camchain.yaml").write_text("{}")
-    (tmp_path / "b-camchain.yaml").write_text("{}")
+    (tmp_path / "kalibr_status.json").write_text('{"ok": true}', encoding="utf-8")
+    (tmp_path / "a-camchain.yaml").write_text("{}", encoding="utf-8")
+    (tmp_path / "b-camchain.yaml").write_text("{}", encoding="utf-8")
     with pytest.raises(AssertionError, match="ambiguous"):
         camera_only(str(tmp_path))
 
@@ -217,9 +217,9 @@ def _imu_run(d, comparison=None):
                  "accelerometers": {"M": M4}},
         "imu1": {"model": "calibrated", "rostopic": "imu1", "gyroscopes": {"M": M2}, "accelerometers": {"M": M4},
                  "T_i_b": T_ib.tolist(), "time_offset": 0.001}})
-    (d / "input-results-imucam.txt").write_text(_RESULTS_TXT)
+    (d / "input-results-imucam.txt").write_text(_RESULTS_TXT, encoding="utf-8")
     if comparison:
-        (d / "comparison.json").write_text(json.dumps(comparison))
+        (d / "comparison.json").write_text(json.dumps(comparison), encoding="utf-8")
 
 
 def test_camera_imu_converts_to_mvis_conventions(tmp_path):
@@ -299,7 +299,7 @@ def test_parse_results_reads_kalibrs_per_camera_std(tmp_path):
     """Kalibr prints `mean X, median Y, std: Z` on one line (CyperStereo, 2026-11-15)."""
     p = tmp_path / "r-results-imucam.txt"
     p.write_text("Reprojection error (cam3) [px]:     mean 0.5813352712000105, median 0.5462887753991873, "
-                 "std: 0.284367697748364\n")
+                 "std: 0.284367697748364\n", encoding="utf-8")
     cam = parse_results(str(p))["cams"]["cam3"]
     assert cam == {"reproj_mean": 0.5813352712000105, "reproj_median": 0.5462887753991873,
                    "reproj_std": 0.284367697748364}

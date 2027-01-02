@@ -172,7 +172,7 @@ def test_capture_takes_the_solve_inside_the_cli_as_the_truth(monkeypatch, tmp_pa
     monkeypatch.setattr(P, "run_cam_imu_calibration_multi", lambda *a, **k: "solved")
     inner = P.run_cam_imu_calibration_multi
     config = tmp_path / "c.yaml"
-    config.write_text("x: 1")
+    config.write_text("x: 1", encoding="utf-8")
     cfg = SimpleNamespace(output=SimpleNamespace(path=None),
                           input=SimpleNamespace(cam_topics=None, path="bag", format="ros1"))
     monkeypatch.setattr(CamImuRunConfig, "from_yaml", staticmethod(lambda path: cfg))

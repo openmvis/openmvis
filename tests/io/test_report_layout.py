@@ -111,7 +111,7 @@ def test_cam_only_title_names_the_recording_and_cameras():
 def test_regenerate_reads_camera_sources_from_the_run_config(tmp_path):
     from mvis.analysis.regenerate_html import _camera_sources
     cfg = tmp_path / "cam.yaml"
-    cfg.write_text("input:\n  cameras:\n  - camera_id: 0\n    source_path: /d/rig.bag\n")
+    cfg.write_text("input:\n  cameras:\n  - camera_id: 0\n    source_path: /d/rig.bag\n", encoding="utf-8")
     assert _camera_sources(cfg) == {0: {"source_path": "/d/rig.bag"}}
     assert _camera_sources(tmp_path / "missing.yaml") == {}
 

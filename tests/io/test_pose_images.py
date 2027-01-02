@@ -53,7 +53,7 @@ def _write_thumbs(tmp_path, stamps, value=200):
     for i, t in enumerate(stamps):
         cv2.imwrite(str(d / f"{i:05d}.jpg"), np.full((240, 320, 3), value, np.uint8))
         lines.append(f"{i},{t:.9f}")
-    (d / "index.csv").write_text("\n".join(lines) + "\n")
+    (d / "index.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return tmp_path / "thumbnails"
 
 

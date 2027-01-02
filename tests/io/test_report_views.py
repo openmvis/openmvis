@@ -135,7 +135,7 @@ def test_reference_rig_from_a_kalibr_camchain(tmp_path):
     cam = {"camera_model": "pinhole", "intrinsics": [300, 300, 320, 240], "distortion_model": "radtan",
            "distortion_coeffs": [0, 0, 0, 0], "resolution": [640, 480], "rostopic": "/cam0/image_raw", "T_cam_imu": T.tolist()}
     f = tmp_path / "camchain-imucam.yaml"
-    f.write_text(yaml.safe_dump({"cam0": cam, "cam1": cam}))
+    f.write_text(yaml.safe_dump({"cam0": cam, "cam1": cam}), encoding="utf-8")
     out = reference_rig({"label": "Kalibr", "camchain": str(f), "order": [1, 0]}, [np.eye(3)] * 2, 2)
     assert np.allclose(out["cams"][0]["p"], [-10.0, 20.0, -30.0]) and np.allclose(out["cams"][0]["R"], np.eye(3).reshape(9))
 
@@ -162,7 +162,7 @@ def test_rig_table_shows_reprojection_median_and_p95_not_rms():
         e.update(reproj_rms_px=0.9, reproj_median_px=0.2, reproj_p95_px=0.6)
     cam = view_specs(cam_imu_html_report(r))["rig"]["cams"][0]
     assert (cam["reproj_med"], cam["reproj_p95"]) == (0.2, 0.6)
-    js = (Path(__file__).parents[2] / "src/mvis/analysis/views/assets/views.js").read_text()
+    js = (Path(__file__).parents[2] / "src/mvis/analysis/views/assets/views.js").read_text(encoding="utf-8")
     assert "Reprojection median / P95 (px)" in js and "c.reproj.toFixed" not in js
 
 

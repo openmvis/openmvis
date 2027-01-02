@@ -53,7 +53,7 @@ def test_resolve_rejects(gravity, site, msg):
 
 def _cfg(tmp_path, extra=""):
     p = tmp_path / "c.yaml"
-    p.write_text("mode: cam-imu\ninput: {format: euroc, path: /x}\n" + extra)
+    p.write_text("mode: cam-imu\ninput: {format: euroc, path: /x}\n" + extra, encoding="utf-8")
     return str(p)
 
 

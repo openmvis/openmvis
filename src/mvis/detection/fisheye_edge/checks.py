@@ -59,6 +59,9 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
         cfg = C.load(ev)
     except (ValueError, OSError) as e:
         return out + [("fail", "board.detection.edge_views.preset", str(e))]
+    if not _tri(cfg.get("fit_filter", True)):
+        out.append(("fail", "board.detection.edge_views.fit_filter",
+                    f"fit_filter {cfg.get('fit_filter')!r} must be auto, true or false"))
     if not _tri(cfg.get("two_pass")):
         out.append(("fail", "board.detection.edge_views.two_pass",
                     f"two_pass {cfg.get('two_pass')!r} must be auto, true or false"))
@@ -66,19 +69,28 @@ def check_detection(det, board_type: str = "apriltag", topics=None, init_models=
     if not _tri(on):
         return out + [("fail", "board.detection.edge_views.enabled",
                        f"enabled {on!r} must be auto, true or false")]
+    from mvis.detection.board_factory import EDGE_VIEW_BOARDS
     auto = on == "auto" and camera_only      # the two-pass decides per camera
-    if on is not True and not (auto and board_type == "apriltag"):
-        if set(ev) - {"enabled"}:
+    if on is not True and not (auto and board_type in EDGE_VIEW_BOARDS):
+        # the board-fit filter runs without edge views too (plain detection, then the filter)
+        if ev.get("fit_filter") is True and camera_only:
+            out.append(("warn", "board.detection.edge_views.fit_filter",
+                        "fit_filter needs a solved lens model: without an edge pass a "
+                        "camera-only run has none, so nothing is filtered"))
+        if set(ev) - {"enabled", "fit_filter", "defaults", "cameras"} or any(
+                set(b or {}) - {"choose"} for b in (ev.get("defaults"), *(ev.get("cameras") or {}).values())):
             out.append(("warn", "board.detection.edge_views",
                         "edge_views settings given but enabled is not true: edge views are off"))
         return out
-    if board_type != "apriltag":
+    if board_type not in EDGE_VIEW_BOARDS:
         out.append(("fail", "board.detection.edge_views",
-                    f"edge views need board_type apriltag, not {board_type!r}"))
+                    f"edge views need a board with a fixed geometry ({', '.join(EDGE_VIEW_BOARDS)}), "
+                    f"not {board_type!r}"))
     if lit is not None and not auto:
         out.append(("warn", "board.detection.large_image_threshold",
-                    "with edge views on, the native passes use edge_views native.lit/lit_rel; "
-                    "large_image_threshold applies only to cameras with edge views off"))
+                    "with edge views on, large_image_threshold applies to the plain native pass "
+                    "(native.plain) and to cameras with edge views off; the extra native passes "
+                    "use edge_views native.lit/lit_rel"))
     n = len(topics) if topics is not None else (len(init_models) if init_models else 0)
     if topics is not None:
         for k in C.unmatched_camera_keys(cfg, n, topics):
@@ -176,4 +188,6 @@ def _check_camera_block(name: str, cb: dict) -> list:
     nat = cb.get("native") or {}
     if nat.get("lit") is not None and (not isinstance(nat["lit"], (list, tuple)) or not nat["lit"]):
         out.append(("fail", f"{fid}.native", f"{name}: native.lit must be a list of px values"))
+    if not isinstance(nat.get("plain", True), bool):
+        out.append(("fail", f"{fid}.native", f"{name}: native.plain must be true or false"))
     return out

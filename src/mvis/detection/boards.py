@@ -29,7 +29,9 @@ from mvis.detection.aruco_board import ArucoBoard                # noqa: F401
 from mvis.detection.chessboard import Chessboard                 # noqa: F401
 from mvis.detection.charuco_board import CharucoBoard            # noqa: F401
 from mvis.detection.dot_board import DotBoard                    # noqa: F401
+from mvis.detection.coded_dot_board import CodedDotBoard, HollowCodedDotBoard   # noqa: F401
 from mvis.detection.board_factory import create_board            # noqa: F401
 
 __all__ = ["Board", "BoardGeometry", "AprilTagBoard", "ArucoBoard",
-           "Chessboard", "CharucoBoard", "DotBoard", "create_board"]
+           "Chessboard", "CharucoBoard", "DotBoard", "CodedDotBoard", "HollowCodedDotBoard",
+           "create_board"]

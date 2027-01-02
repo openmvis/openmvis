@@ -56,7 +56,7 @@ def _write_provenance(bag_path: Path, dataset: CalibrationDataset,
         "conversion_chain": [s.converter for s in dataset.conversion_chain],
         "topics": _topic_summary(bag_path),
         **extra,
-    }, indent=1) + "\n")
+    }, indent=1) + "\n", encoding="utf-8")
 
 
 def convert_sequence_to_rosbag(dataset: CalibrationDataset,

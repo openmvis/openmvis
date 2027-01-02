@@ -73,7 +73,7 @@ def _run(code, extra_env=None, argv=None):
     env.update(extra_env or {})
     cmd = [sys.executable] + (argv if argv is not None else ["-c", code])
     p = subprocess.run(cmd, cwd=str(REPO), env=env, capture_output=True, text=True,
-                       timeout=300)
+                       timeout=300, encoding="utf-8", errors="replace")
     assert p.returncode == 0, f"{cmd}\nstdout:\n{p.stdout}\nstderr:\n{p.stderr}"
     return p
 
@@ -230,5 +230,5 @@ def test_cli_help_documents_the_variable_and_logs_the_pin():
                         "/nonexistent/mvis_t0.yaml"],
                        cwd=str(REPO), capture_output=True, text=True, timeout=300,
                        env={**{k: v for k, v in os.environ.items() if k not in _ALL_VARS},
-                            "PYTHONPATH": str(SRC), "PYTHONNOUSERSITE": "1"})
+                            "PYTHONPATH": str(SRC), "PYTHONNOUSERSITE": "1"}, encoding="utf-8", errors="replace")
     assert "BLAS threads: pinned to 1 (default" in p.stderr + p.stdout, p.stderr[-2000:]

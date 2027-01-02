@@ -382,7 +382,7 @@ def test_kalibr_omni_import_keeps_p2_and_exports_it(tmp_path):
     from mvis.io.cam_imu_output import to_kalibr_camchain_imucam
     from types import SimpleNamespace
     p = tmp_path / "camchain.yaml"
-    p.write_text(yaml.safe_dump({"cam0": _KALIBR_OMNI}))
+    p.write_text(yaml.safe_dump({"cam0": _KALIBR_OMNI}), encoding="utf-8")
     s = load_camera_intrinsics(str(p))[0]
     assert s["distortion_model"] == "omni_radtan"
     cal_vec = list(s["intrinsics"]) + list(s["distortion_coeffs"])
@@ -404,13 +404,13 @@ def test_legacy_omni_files_load_with_p2_zero(tmp_path):
         id=0, name="cam0", model="pinhole_omni_radtan",
         intrinsics=dict(fx=300.0, fy=302.0, cx=322.0, cy=238.0),
         distortion=dict(model="omni_radtan", coeffs=[1.0, -0.05, 0.01, 1e-3]),
-        image_size=[640, 480], rolling_shutter_readout=0.0)]}))
+        image_size=[640, 480], rolling_shutter_readout=0.0)]}), encoding="utf-8")
     s = load_camera_intrinsics(str(mv))[0]
     assert s["distortion_coeffs"] == [1.0, -0.05, 0.01, 1e-3, 0.0]
     # camchain exported by the old MVIS writer: distortion_coeffs [k1, k2, p1, 0.0]
     kc = tmp_path / "old_camchain.yaml"
     kc.write_text(yaml.safe_dump({"cam0": dict(_KALIBR_OMNI,
-                                               distortion_coeffs=[-0.0123, 0.00987, 0.000712, 0.0])}))
+                                               distortion_coeffs=[-0.0123, 0.00987, 0.000712, 0.0])}), encoding="utf-8")
     s = load_camera_intrinsics(str(kc))[0]
     assert s["distortion_coeffs"][4] == 0.0 and len(s["distortion_coeffs"]) == 5
 
@@ -445,7 +445,7 @@ def test_mvis_calib_yaml_writes_five_omni_coeffs(tmp_path):
     cp = CameraParams(0, CAL9[:4].copy(), CAL9[4:].copy(), "omni_radtan", _IMG)
     p = str(tmp_path / "r_calib.yaml")
     OutputWriter.write_calibration_yaml(CalibrationResult(cameras=[cp]), p)
-    doc = yaml.safe_load(open(p))
+    doc = yaml.safe_load(open(p, encoding="utf-8"))
     assert len(doc["cameras"][0]["distortion"]["coeffs"]) == 5
     s = load_camera_intrinsics(p)[0]
     np.testing.assert_allclose(s["distortion_coeffs"], CAL9[4:])

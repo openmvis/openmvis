@@ -31,6 +31,7 @@ import numpy as np
 
 from mvis.detection.board import Board, scaled_to_original  # noqa: F401  (old import path)
 from mvis.core.types import Observation
+from mvis.detection.edge_views_mixin import EdgeViewsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ def _quad_area(c: np.ndarray) -> float:
     return float(abs((c[2, 0] - c[0, 0]) * (c[3, 1] - c[1, 1]) -
                      (c[3, 0] - c[1, 0]) * (c[2, 1] - c[0, 1]))) * 0.5
 
-class AprilTagBoard(Board):
+class AprilTagBoard(EdgeViewsMixin, Board):
     """AprilTag grid board — each tag has a unique ID, 4 corners per tag.
 
     Supports Kalibr's AprilGrid format (2-bit border) via the 'aprilgrid' package.
@@ -186,17 +187,10 @@ class AprilTagBoard(Board):
         for k, v in self._tag_decode.items():                  # each set option is a key scalar
             setattr(self, f"_tag_decode_{k}", v)
         # knobs that never change detections live in a dict, so they stay out of the key
-        self._runtime = {"fast_paths": bool(fast_paths), "workers": workers, "edge_warned": False}
+        self._runtime = {"fast_paths": bool(fast_paths)}
+        self._init_edge_views(edge_views, workers)   # adds workers; auto: fisheye_edge.two_pass decides
         self._detector = None
         self._detectors: dict = {}                   # large-image threshold -> detector
-        self._edge = None
-        self._edge_sig = None
-        if edge_views and edge_views.get("enabled") is True:   # auto: fisheye_edge.two_pass decides
-            from mvis.detection.fisheye_edge.runtime import EdgeViews
-            self._edge = EdgeViews(edge_views)
-            # until a loader resolves the cameras (prepare_edge_views), the key carries
-            # the unresolved config, so it can never match plain detection
-            self._edge_sig = self._edge.provisional_sig()
 
     def __getstate__(self):
         # copies and pickles (process pool) rebuild the aprilgrid detectors
@@ -204,25 +198,6 @@ class AprilTagBoard(Board):
         state["_detector"] = None
         state["_detectors"] = {}
         return state
-
-    @property
-    def edge_views(self):
-        """The board's ``fisheye_edge.runtime.EdgeViews`` (None when edge views are off)."""
-        return self._edge
-
-    @property
-    def detect_workers(self):
-        """``board.detection.workers`` as given (see ``io.detect_pool.resolve_workers``)."""
-        return self.__dict__.get("_runtime", {}).get("workers")
-
-    def prepare_edge_views(self, cameras, init_models=None, calibrated=()) -> None:
-        """Resolve the edge-view cameras (``fisheye_edge.runtime.CameraProbe`` per camera,
-        in camera order) before a cache key is computed: the key then carries the resolved
-        per-camera config, or nothing when every camera ends up off. ``calibrated``: the
-        camera ids (or True = all) whose init model is a solved one (board_fit auto)."""
-        if self._edge is None:
-            return
-        self._edge_sig = self._edge.prepare(cameras, init_models, calibrated)
 
     def _get_detector(self, large_image_threshold: float | None = None,
                       split_merged: bool = False):
@@ -553,13 +528,23 @@ class AprilTagBoard(Board):
                     point_id=tag_id * 4 + corner_idx, pixel=px, row=int(px[1])))
         return observations
 
-    def _edge_detect_fn(self, img: np.ndarray, lit: float, max_scale: float | None,
+    def _edge_detect_fn(self, img: np.ndarray, lit: float | None, max_scale: float | None,
                         split_merged: bool = False) -> dict:
         """The edge detector's board detector: {tag: (4,2) corners} of ``detect`` at the
-        large-image threshold ``lit`` (tags with all four corners)."""
+        large-image threshold ``lit`` (tags with all four corners). ``lit`` None: the plain
+        detector, with its own threshold, enlargement and tag decode."""
         by_tag: dict = {}
-        for o in self.detect(img, max_scale=max_scale, large_image_threshold=lit,
-                             split_merged=split_merged, segments=False):
+        if lit is None:       # the plain detector exactly (see fisheye_edge native.plain)
+            rt = self._runtime
+            mid, rt["edge_mid"] = rt.get("edge_mid", False), False
+            try:
+                obs = self.detect(img, segments=False)
+            finally:
+                rt["edge_mid"] = mid
+        else:
+            obs = self.detect(img, max_scale=max_scale, large_image_threshold=lit,
+                              split_merged=split_merged, segments=False)
+        for o in obs:
             by_tag.setdefault(o.point_id // 4, {})[o.point_id % 4] = o.pixel
         return {t: np.array([c[i] for i in range(4)]) for t, c in by_tag.items() if len(c) == 4}
 
@@ -932,7 +917,7 @@ class AprilTagBoard(Board):
         """
         import yaml
 
-        with open(yaml_path) as f:
+        with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
 
         rows = data["tagRows"]

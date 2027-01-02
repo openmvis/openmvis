@@ -85,12 +85,12 @@ def test_with_biases_injects_base_AND_aux_biases(tmp_path):
     dj = tmp_path / "cam_imu.json"
     json.dump({"Dw_diag": [1, 1, 1], "Da_diag": [1, 1, 1], "cams": [],
                "imus": [{"name": "t265", "Dw_diag": [1, 1, 1], "Da_diag": [1, 1, 1]}]},
-              open(dj, "w"))
+              open(dj, "w", encoding="utf-8"))
     cy = tmp_path / "cam_imu_calib.yaml"
     yaml.safe_dump({"imus": [
         {"name": "imu0", "role": "base", "model": "calyx", "imu_intr_xi": [0.0] * 24,
          "b_g": [0.01, 0, 0], "b_a": [0, 0, 0]},
-        {"name": "t265", "role": "aux", "b_g": [0, 0, 0], "b_a": [0, 0, 0.3]}]}, open(cy, "w"))
+        {"name": "t265", "role": "aux", "b_g": [0, 0, 0], "b_a": [0, 0, 0.3]}]}, open(cy, "w", encoding="utf-8"))
     out = _with_biases(str(dj))
     assert list(out["b_a"]) == [0, 0, 0]              # base injected
     assert list(out["imus"][0]["b_a"]) == [0, 0, 0.3]  # AUX injected (currently MISSING)

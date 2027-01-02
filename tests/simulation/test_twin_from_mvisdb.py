@@ -100,7 +100,7 @@ def stored(tmp_path_factory):
     summary = folder / "cam_imu.json"
     summary.write_text(json.dumps({"mvisdb": {
         "file": path.name, "run_id": run_id, "config_sha256": db.run.config_sha256,
-        "content_hash": m.capture_info(path)["content_hash"]}}))
+        "content_hash": m.capture_info(path)["content_hash"]}}), encoding="utf-8")
     return dict(live=live, path=path, run_id=run_id, folder=folder, summary=summary)
 
 
@@ -200,12 +200,12 @@ def test_run_named_by_the_summary(stored):
     with pytest.raises(MvisDbTwinError, match="cache_dir"):
         solve_from_mvisdb(None, summary=stored["summary"])
     bad = stored["folder"] / "other.json"
-    doc = json.loads(stored["summary"].read_text())
+    doc = json.loads(stored["summary"].read_text(encoding="utf-8"))
     doc["mvisdb"]["content_hash"] = "0" * 64
-    bad.write_text(json.dumps(doc))
+    bad.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(MvisDbTwinError, match="content hash"):
         solve_from_mvisdb(None, summary=bad, cache_dir=stored["folder"])
-    bad.write_text(json.dumps({"mvisdb": {"skipped": "solve not ok"}}))
+    bad.write_text(json.dumps({"mvisdb": {"skipped": "solve not ok"}}), encoding="utf-8")
     with pytest.raises(MvisDbTwinError, match="solve not ok"):
         solve_from_mvisdb(None, summary=bad, cache_dir=stored["folder"])
 
@@ -312,7 +312,7 @@ def test_capture_saved_next_to_the_summary_gives_the_same_twin(stored, tmp_path)
         summary.write_text(json.dumps({"mvisdb": {
             "file": "cam_imu.mvisdb", "relative_to": "summary", "run_id": rid,
             "config_sha256": db.run.config_sha256,
-            "content_hash": m.capture_info(path)["content_hash"]}}))
+            "content_hash": m.capture_info(path)["content_hash"]}}), encoding="utf-8")
         return m
 
     attach()
@@ -327,14 +327,14 @@ def test_capture_saved_next_to_the_summary_gives_the_same_twin(stored, tmp_path)
 def test_save_failure_does_not_raise(tmp_path):
     from mvis.cli.main import _save_capture_next_to_summary
     blocked = tmp_path / "file"
-    blocked.write_text("x")                                       # a file where a folder is needed
+    blocked.write_text("x", encoding="utf-8")                                       # a file where a folder is needed
     assert _save_capture_next_to_summary(str(blocked / "cam_imu.json"), "x", [], []) is None
 
 
 def test_output_switch_parses(tmp_path):
     from mvis.core.config import CamImuRunConfig
     p = tmp_path / "c.yaml"
-    p.write_text("mode: cam-imu\ninput: {path: x.bag}\noutput: {path: o.json, save_mvisdb: false}\n")
+    p.write_text("mode: cam-imu\ninput: {path: x.bag}\noutput: {path: o.json, save_mvisdb: false}\n", encoding="utf-8")
     assert CamImuRunConfig.from_yaml(str(p)).output.save_mvisdb is False
 
 
@@ -406,9 +406,9 @@ def test_twin_regression_takes_a_twin_from_a_stored_run(stored, tmp_path, monkey
     runs = tmp_path / "runs" / "sim_row"
     runs.mkdir(parents=True)
     shutil.copy(stored["path"], runs / stored["path"].name)
-    doc = json.loads(stored["summary"].read_text())
+    doc = json.loads(stored["summary"].read_text(encoding="utf-8"))
     doc["mvisdb"]["relative_to"] = "summary"
-    (runs / "cam_imu.json").write_text(json.dumps(doc))
+    (runs / "cam_imu.json").write_text(json.dumps(doc), encoding="utf-8")
     row = "examples/regression/tum_vi_raw/cam_imu_imu1.yaml"       # read only for its cache folder
     dataset, error = tool.capture_job(("sim_row", row, str(tmp_path / "runs")))
     assert error is None, error

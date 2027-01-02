@@ -78,7 +78,7 @@ def mvis_commit() -> str:
     try:
         out = subprocess.run(
             ["git", "-C", str(repo), "describe", "--always", "--dirty", "--abbrev=40",
-             "--exclude=*"], capture_output=True, text=True, timeout=10)
+             "--exclude=*"], capture_output=True, text=True, timeout=10, encoding="utf-8", errors="replace")
         if out.returncode == 0 and out.stdout.strip() and (repo / "pyproject.toml").is_file():
             return out.stdout.strip()
     except (OSError, subprocess.SubprocessError):

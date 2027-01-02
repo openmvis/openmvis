@@ -43,7 +43,7 @@ def _create_euroc_dir(cam_dir, n=5, dt_ns=100_000_000):
     cam_dir = Path(cam_dir)
     data_dir = cam_dir / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    with open(cam_dir / "data.csv", "w") as f:
+    with open(cam_dir / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],filename\n")
         for i in range(n):
             ts = 1_000_000_000 + i * dt_ns
@@ -135,7 +135,7 @@ class TestDataLoader:
         loader = DataLoader(config)
         # the source dir plus the camera dirs (capture_key, F4)
         assert loader.cache_key.startswith(f"{tmp_path}|topics=")
-        assert str(tmp_path / "cam0") in loader.cache_key
+        assert repr(str(tmp_path / "cam0")) in loader.cache_key   # as listed in topics=[...]
 
     def test_is_lazy_false_for_rosbag(self):
         config = _make_config("rosbag_topic", "/fake/bag.bag",
@@ -174,7 +174,7 @@ class TestDataLoaderEuroc:
         data_dir.mkdir(parents=True)
         img16 = np.random.randint(0, 65535, (50, 50), dtype=np.uint16)
         cv2.imwrite(str(data_dir / "1000000000.png"), img16)
-        with open(cam_dir / "data.csv", "w") as f:
+        with open(cam_dir / "data.csv", "w", encoding="utf-8") as f:
             f.write("#timestamp [ns],filename\n")
             f.write("1000000000,1000000000.png\n")
         config = _make_config("euroc", str(cam_dir))

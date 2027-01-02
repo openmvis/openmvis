@@ -165,7 +165,7 @@ def test_sim_recovery_2imu1cam_prints_all_kb4_and_omni_rows():
 
 def _fisheye_tag_fn():
     """Load render_final._fisheye_tag without importing pyvista (not in the env)."""
-    src = (REPO / "demo_video" / "render_final.py").read_text()
+    src = (REPO / "demo_video" / "render_final.py").read_text(encoding="utf-8")
     fn = next(n for n in ast.parse(src).body
               if isinstance(n, ast.FunctionDef) and n.name == "_fisheye_tag")
     ns = {}
@@ -187,7 +187,7 @@ def test_render_final_does_not_import_mvis():
     """render_final runs in the demo_video env (no mvis installed); its wide-model
     tuple must still cover every non-radtan registry model."""
     from mvis.core.camera_models import MODELS
-    tree = ast.parse((REPO / "demo_video" / "render_final.py").read_text())
+    tree = ast.parse((REPO / "demo_video" / "render_final.py").read_text(encoding="utf-8"))
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             assert not any(a.name.split(".")[0] == "mvis" for a in n.names)
@@ -223,7 +223,7 @@ def test_camera_only_report_uses_the_shared_page_shell(tmp_path, monkeypatch):
                                      title="My title", output_path=str(out))
     assert seen["title"] == "Camera calibration · My title" and seen["n"] > 0   # no source known: the given title
     assert seen["toc"][0] == ("sec-summary", "1. Summary")
-    html = out.read_text()
+    html = out.read_text(encoding="utf-8")
     assert "<title>" in html and "My title" in html and "report-footer" in html and 'id="scroll-top"' in html
 
 

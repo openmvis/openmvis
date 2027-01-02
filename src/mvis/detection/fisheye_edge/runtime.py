@@ -15,7 +15,7 @@
 #
 # SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
 # SPDX-License-Identifier: GPL-3.0-only
-"""Edge-view state carried by an AprilTagBoard.
+"""Edge-view state carried by a board (`detection.edge_views_mixin`).
 
 `EdgeViews` holds the merged `edge_views` config, the per-camera resolution (`prepare`,
 called by the detection paths once they know the cameras, before they compute a cache key)
@@ -58,12 +58,20 @@ def init_model(model: str | None, intrinsics, distortion) -> dict | None:
     return {"type": str(model), "params": list(intrinsics) + list(distortion or [])}
 
 
+def log_fit(fit: dict) -> None:
+    """One line per camera of {camera: [kept, dropped]}."""
+    for cam, (kept, dropped) in sorted(fit.items()):
+        logger.info(f"  board-fit filter cam {cam}: dropped {dropped} of {kept + dropped} "
+                    f"tags or points ({100.0 * dropped / max(kept + dropped, 1):.1f} %)")
+
+
 class EdgeViews:
     def __init__(self, block: dict | None):
         self.block = dict(block or {})
         self.cfg = C.load(self.block)
         self.cams: dict[int, C.CamCfg] = {}
         self._dets: dict = {}
+        self.fit: dict = {}                 # camera -> [kept, dropped by the board-fit filter]
 
     def __getstate__(self):
         state = dict(vars(self))
@@ -112,12 +120,13 @@ class EdgeViews:
                           log=logger.warning,
                           calibrated=calibrated is True or cid in calibrated)
             self.cams[cid] = c
+            filt = "on" if c.choose.board_fit and c.choose.fit_drop else "off"
             if c.enabled:
                 logger.info(f"edge_views cam {cid} ({cam.topic}): {c.width}x{c.height} "
                             f"{c.model.type}, theta_max {c.theta_max_deg:.1f} deg, "
                             f"LIT {list(c.lits)}, {len(c.views)} views at "
                             f"{sorted({round(v.theta, 1) for v in c.views})} deg, "
-                            f"board_fit {'on' if c.choose.board_fit else 'off'}")
+                            f"board_fit {'on' if c.choose.board_fit else 'off'}, fit filter {filt}")
             else:
                 logger.info(f"edge_views cam {cid} ({cam.topic}): off (plain detection)")
         if not any(c.enabled for c in self.cams.values()):
@@ -154,7 +163,21 @@ class EdgeViews:
             det = self._dets[cid] = EdgeDetector(cam, views, detect_fn)
         return det
 
-    def detect(self, cid, gray: np.ndarray, detect_fn, board_xy=None) -> tuple[dict, dict]:
-        """{tag: (4,2) corners}, stats for one frame of edge-enabled camera `cid`.
-        `board_xy`: (4 * tags, 2) board coordinates of the corners, for `choose.board_fit`."""
-        return self.detector(cid, detect_fn).detect(gray, board_xy)
+    def detect(self, cid, gray: np.ndarray, detect_fn, board_xy=None, align=None,
+               whole=None) -> tuple[dict, dict]:
+        """{group: (k,2) pixels}, stats for one frame of edge-enabled camera `cid` (a group is
+        an AprilGrid tag's 4 corners or one point of another board).
+        `board_xy`: board coordinates of the points, (4 * tags, 2) for AprilGrid or
+        (groups, k, 2), for `choose.board_fit`; `align`, `whole`: see `EdgeDetector`."""
+        tags, st = self.detector(cid, detect_fn).detect(gray, board_xy, align, whole)
+        if "fit_dropped" in st:
+            f = self.fit.setdefault(cid, [0, 0])
+            f[0] += st["kept"]
+            f[1] += st["fit_dropped"] + st["fit_none_dropped"]
+        return tags, st
+
+    def log_fit(self) -> None:
+        """Log what the board-fit filter dropped in this process (single-core detection; the
+        pool logs its workers' counts itself), then reset."""
+        log_fit(self.fit)
+        self.fit = {}

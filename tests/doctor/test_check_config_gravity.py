@@ -33,7 +33,7 @@ def test_check_names_the_place():
 
 
 def test_check_without_a_place(tmp_path):
-    src = (ROOT / "examples/configs/tga_mvis/tga_gx3_25_01.yaml").read_text()
+    src = (ROOT / "examples/configs/tga_mvis/tga_gx3_25_01.yaml").read_text(encoding="utf-8")
     p = tmp_path / "c.yaml"
-    p.write_text(src.replace("# m/s², Newark, Delaware", "# m/s²"))
+    p.write_text(src.replace("# m/s², Newark, Delaware", "# m/s²"), encoding="utf-8")
     assert _gravity_msg(p) == "|g| 9.8013 m/s^2 (config)"

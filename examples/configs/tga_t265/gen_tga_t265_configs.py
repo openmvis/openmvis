@@ -235,7 +235,7 @@ def _write(root):
     for rel, text in configs().items():
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_text(SPDX + text)
+        dst.write_text(SPDX + text, encoding="utf-8")
         pairs[str(CONFIGS / rel)] = str(dst)
     return pairs
 

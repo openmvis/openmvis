@@ -65,7 +65,7 @@ def resolve_mapping(rig: RigCalib, map_path: str | None = None,
     message for that case alone; a bad --map file raises as it did before (yaml, KeyError, ...)."""
     if map_path:
         import yaml
-        with open(map_path) as f:
+        with open(map_path, encoding="utf-8") as f:
             m = yaml.safe_load(f)
         return m["base_imu_topic"], m["mapping"]
     if config and "mapping" in config and "base_imu_topic" in config:

@@ -35,7 +35,7 @@ def test_identity_calib_preserves_counts_and_topics(tiny_bag, tmp_path):
     # The CLI (Task 8) sets rig._src_path to the real calib file so provenance
     # can hash it; simulate that here with a real file on disk.
     calib_file = tmp_path / "calib.yaml"
-    calib_file.write_text("model: identity\n")
+    calib_file.write_text("model: identity\n", encoding="utf-8")
     rig = _identity_rig()
     rig._src_path = str(calib_file)
     summary = apply_calibration(
@@ -70,7 +70,7 @@ def test_custom_type_passthrough_survives(tiny_bag, tmp_path, ts):
         w.write(cc, 1_000_000_500, b"\x00\x00\x00\x00")
 
     out = str(tmp_path / "corrected.bag")
-    calib_file = tmp_path / "calib.yaml"; calib_file.write_text("model: identity\n")
+    calib_file = tmp_path / "calib.yaml"; calib_file.write_text("model: identity\n", encoding="utf-8")
     rig = _identity_rig(); rig._src_path = str(calib_file)
     summary = apply_calibration(
         raw2, out, rig, mapping={"/imu0": "imu0", "/cam0/image_raw": "cam0"},

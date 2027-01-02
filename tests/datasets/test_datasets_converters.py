@@ -44,13 +44,13 @@ def euroc_folder(tmp_path):
         for i, ts in enumerate(stamps):
             _write_png(mav0 / cam / "data" / f"{ts}.png", 10 * i + 5)
             rows.append(f"{ts},{ts}.png")
-        (mav0 / cam / "data.csv").write_text("\n".join(rows) + "\n")
+        (mav0 / cam / "data.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     (mav0 / "imu0").mkdir()
     imu_rows = ["#timestamp [ns],w_x,w_y,w_z,a_x,a_y,a_z"]
     for k in range(5):
         imu_rows.append(f"{1_000_000_000 + k * 50_000_000},"
                         "0.1,0.2,0.3,0.0,0.0,9.81")
-    (mav0 / "imu0" / "data.csv").write_text("\n".join(imu_rows) + "\n")
+    (mav0 / "imu0" / "data.csv").write_text("\n".join(imu_rows) + "\n", encoding="utf-8")
     return mav0
 
 
@@ -118,14 +118,14 @@ def test_tumvie_vidata_microseconds_to_nanoseconds(tmp_path):
         for i in range(2):
             _write_png(d / f"{i:05d}.jpg", 100 + i)
         (d / f"image_timestamps_{side}.txt").write_text(
-            "# timestamps [us]\n1000000.25\n1050000.75\n")
+            "# timestamps [us]\n1000000.25\n1050000.75\n", encoding="utf-8")
     (seq / "imu_data.txt").write_text(
-        "# header\n1000000.5 0.1 0.2 0.3 0.0 0.0 9.81 30.0\n")
+        "# header\n1000000.5 0.1 0.2 0.3 0.0 0.0 9.81 30.0\n", encoding="utf-8")
     euroc = convert_tumvie_vidata_to_euroc_folder(seq)
-    cam0 = (euroc / "cam0" / "data.csv").read_text().splitlines()
+    cam0 = (euroc / "cam0" / "data.csv").read_text(encoding="utf-8").splitlines()
     assert cam0[1].split(",")[0] == "1000000250"      # exact us -> ns
     assert cam0[2].split(",")[0] == "1050000750"
-    imu = (euroc / "imu0" / "data.csv").read_text().splitlines()
+    imu = (euroc / "imu0" / "data.csv").read_text(encoding="utf-8").splitlines()
     assert imu[1].split(",")[0] == "1000000500"
 
 
@@ -182,7 +182,7 @@ def test_write_mcap_file_is_one_verified_file(euroc_folder, tmp_path):
     out = write_mcap_file(bag)
     assert out == tmp_path / "x_lite.mcap" and out.is_file()
     assert not list(tmp_path.glob("*.part")) and not (tmp_path / "metadata.yaml").exists()
-    side = json.loads((tmp_path / "x_lite.mcap.json").read_text())
+    side = json.loads((tmp_path / "x_lite.mcap.json").read_text(encoding="utf-8"))
     assert side["verified"] and sum(t["count"] for t in side["topics"].values()) == 6 + 5
     assert side["topics"] == verify_mcap_file(bag, out)
     with pytest.raises(FileExistsError):
@@ -224,7 +224,7 @@ def test_write_mcap_file_fills_an_empty_imu_info_definition(tmp_path):
     side = write_mcap_file(bag)
     assert side.is_file()
     import json
-    topics = json.loads((tmp_path / "info.mcap.json").read_text())["topics"]
+    topics = json.loads((tmp_path / "info.mcap.json").read_text(encoding="utf-8"))["topics"]
     assert topics == {"/t265/accel/imu_info": {"type": t, "count": 1}}
 
 
@@ -281,7 +281,7 @@ def test_penncosyvio_surplus_stamps_dropped(penncosyvio_sequence, tmp_path):
     from mvis.datasets.converters import convert_penncosyvio_sequence_to_rosbag
     stamps = [(-1.0 + i / 30.0) for i in range(7)]
     (penncosyvio_sequence / "timestamps.txt").write_text(
-        "\n".join(f"{t:.6f}" for t in stamps) + "\n")
+        "\n".join(f"{t:.6f}" for t in stamps) + "\n", encoding="utf-8")
     bag = tmp_path / "af.bag"
     stats = convert_penncosyvio_sequence_to_rosbag(penncosyvio_sequence, bag)
     assert stats["images"] == 5
@@ -296,7 +296,7 @@ def test_penncosyvio_surplus_stamps_dropped(penncosyvio_sequence, tmp_path):
 def test_penncosyvio_too_few_stamps_raises(penncosyvio_sequence, tmp_path):
     from mvis.datasets.converters import convert_penncosyvio_sequence_to_rosbag
     (penncosyvio_sequence / "timestamps.txt").write_text(
-        "0.0\n0.033\n0.066\n")                 # 3 stamps for 5 frames
+        "0.0\n0.033\n0.066\n", encoding="utf-8")                 # 3 stamps for 5 frames
     with pytest.raises(ValueError, match="ambiguous"):
         convert_penncosyvio_sequence_to_rosbag(
             penncosyvio_sequence, tmp_path / "af.bag")
@@ -306,32 +306,32 @@ def test_extract_archive_zip_and_skip(tmp_path):
     import zipfile
     payload = tmp_path / "content"
     payload.mkdir()
-    (payload / "a.txt").write_text("x")
+    (payload / "a.txt").write_text("x", encoding="utf-8")
     archive = tmp_path / "c.zip"
     with zipfile.ZipFile(archive, "w") as zf:
         zf.write(payload / "a.txt", "content/a.txt")
     dest = tmp_path / "out"
     extract_archive(archive, dest)
-    assert (dest / "content" / "a.txt").read_text() == "x"
-    (dest / "content" / "a.txt").write_text("modified")
+    assert (dest / "content" / "a.txt").read_text(encoding="utf-8") == "x"
+    (dest / "content" / "a.txt").write_text("modified", encoding="utf-8")
     extract_archive(archive, dest)              # skip: already extracted
-    assert (dest / "content" / "a.txt").read_text() == "modified"
+    assert (dest / "content" / "a.txt").read_text(encoding="utf-8") == "modified"
 
 
 def test_extract_archive_tar_and_skip(tmp_path):
     import tarfile
     payload = tmp_path / "content"
     payload.mkdir()
-    (payload / "a.txt").write_text("x")
+    (payload / "a.txt").write_text("x", encoding="utf-8")
     archive = tmp_path / "c.tar.gz"
     with tarfile.open(archive, "w:gz") as tf:
         tf.add(payload / "a.txt", "content/a.txt")
     dest = tmp_path / "out"
     extract_archive(archive, dest)
-    assert (dest / "content" / "a.txt").read_text() == "x"
-    (dest / "content" / "a.txt").write_text("modified")
+    assert (dest / "content" / "a.txt").read_text(encoding="utf-8") == "x"
+    (dest / "content" / "a.txt").write_text("modified", encoding="utf-8")
     extract_archive(archive, dest)              # skip: already extracted
-    assert (dest / "content" / "a.txt").read_text() == "modified"
+    assert (dest / "content" / "a.txt").read_text(encoding="utf-8") == "modified"
 
 
 @pytest.mark.parametrize("member", ["../escaped.txt", "content/../../escaped.txt",

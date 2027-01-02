@@ -55,7 +55,7 @@ def ray(deg, phi=0.7, r=1.0):
 
 def test_kernel_matches_golden_of_3850281():
     g = np.load(GOLDEN)
-    assert json.loads(GOLDEN.with_suffix(".json").read_text())["commit"].startswith("3850281")
+    assert json.loads(GOLDEN.with_suffix(".json").read_text(encoding="utf-8"))["commit"].startswith("3850281")
     names = sorted({k.split(".")[0] for k in g.files if "." in k})
     assert len(names) == 7
     for name in names:
@@ -130,7 +130,7 @@ def test_jacobians_regular_at_exactly_90_deg():
 
 def _basalt_cals():
     """The kb4 camera of Basalt's own calibration file (the only one checked in)."""
-    d = json.loads(BASALT.read_text())["value0"]
+    d = json.loads(BASALT.read_text(encoding="utf-8"))["value0"]
     for c in d["intrinsics"]:
         p = c["intrinsics"]
         yield [p[k] for k in ("fx", "fy", "cx", "cy")] + [p[k] for k in ("k1", "k2", "k3", "k4")]
@@ -455,9 +455,9 @@ def test_kb4_cam_imu_writer_writes_both_files_and_warns(tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger="mvis.io.cam_imu_output"):
         write_cam_imu_calibration(r, str(out), kalibr_path=str(chain))
     assert "cam0: kb4 written to Kalibr as pinhole-equi" in caplog.text and "92.0 deg" in caplog.text
-    blk = yaml.safe_load(out.read_text())["cameras"][0]
+    blk = yaml.safe_load(out.read_text(encoding="utf-8"))["cameras"][0]
     assert blk["model"] == "pinhole_kb4" and blk["distortion"]["model"] == "kb4"
-    c0 = yaml.safe_load(chain.read_text())["cam0"]
+    c0 = yaml.safe_load(chain.read_text(encoding="utf-8"))["cam0"]
     assert (c0["camera_model"], c0["distortion_model"]) == ("pinhole", "equidistant")
     assert c0["intrinsics"] == NOFOLD[:4].tolist() and c0["distortion_coeffs"] == NOFOLD[4:].tolist()
     assert to_kalibr_camchain_imucam(r)["cam0"] == c0
@@ -487,7 +487,7 @@ def test_kb4_mvisdb_kalibr_export_writes_pinhole_equi(tmp_path):
     rid = mgr.save(db, path)
     out = tmp_path / "chain.yaml"
     export_kalibr_camchain(mgr, path, rid, out)
-    c0 = yaml.safe_load(out.read_text())["cam0"]
+    c0 = yaml.safe_load(out.read_text(encoding="utf-8"))["cam0"]
     assert (c0["camera_model"], c0["distortion_model"]) == ("pinhole", "equidistant")
     np.testing.assert_allclose(c0["distortion_coeffs"], NOFOLD[4:])
 
@@ -519,7 +519,7 @@ def test_yaml_round_trip_and_blocks(tmp_path):
     from mvis.io.output_writer import OutputWriter
     p = tmp_path / "m_calib.yaml"
     OutputWriter.write_calibration_yaml(_result(), str(p))
-    doc = yaml.safe_load(p.read_text())
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
     cam = doc["cameras"][0]
     assert cam["model"] == "pinhole_kb4" and cam["distortion"]["model"] == "kb4"
     assert cam["valid_domain"]["covers_image"] is not None
@@ -551,7 +551,7 @@ def test_mvisdb_round_trip_matches_writer(tmp_path):
     rid = mgr.save(db, path)
     v = tmp_path / "view.yaml"
     export_calib_yaml(mgr, path, rid, v)
-    a, b = yaml.safe_load(w.read_text()), yaml.safe_load(v.read_text())
+    a, b = yaml.safe_load(w.read_text(encoding="utf-8")), yaml.safe_load(v.read_text(encoding="utf-8"))
     assert b["cameras"][0]["distortion"] == {"model": "kb4", "coeffs": NOFOLD[4:].tolist()}
     assert b["cameras"][0]["valid_domain"]["covers_image"] is not None
     normalise_calib_yaml_pair(a, b)
@@ -562,7 +562,7 @@ def test_old_db_without_kb4_in_check_still_works(tmp_path):
     """No migration (56a426b): camera rows are written only at capture creation and result_camera
     has no CHECK, so an old cache keeps its rows and a kb4 result on it is stored."""
     from importlib.resources import files
-    sql = files("mvis.mvisdb").joinpath("schema.sql").read_text()
+    sql = files("mvis.mvisdb").joinpath("schema.sql").read_text(encoding="utf-8")
     assert "'omni_radtan','kb4'" in sql
     old = sql.replace("'omni_radtan','kb4'", "'omni_radtan','kb8'")
     con = sqlite3.connect(tmp_path / "old.mvisdb")
@@ -618,7 +618,7 @@ def test_enum_and_schema_list_every_model():
     from importlib.resources import files
     from mvis.mvisdb.mvisdatabase import CameraModel
     assert {m.value for m in CameraModel} == set(cm.MODELS)
-    sql = files("mvis.mvisdb").joinpath("schema.sql").read_text()
+    sql = files("mvis.mvisdb").joinpath("schema.sql").read_text(encoding="utf-8")
     for m in cm.MODELS:
         assert f"'{m}'" in sql
 
@@ -635,6 +635,6 @@ def test_kalibr_camchain_names_the_topic_the_camera_was_read_from(tmp_path):
     chain = tmp_path / "chain.yaml"
     write_cam_imu_calibration(r, str(tmp_path / "r_calib.yaml"), kalibr_path=str(chain),
                               cam_topics=[topic], imu_topics=["/imu/data_raw"])
-    c = yaml.safe_load(chain.read_text())
+    c = yaml.safe_load(chain.read_text(encoding="utf-8"))
     assert list(c) == ["cam0"] and c["cam0"]["rostopic"] == topic
     assert to_kalibr_camchain_imucam(r)["cam0"]["rostopic"] == "/cam0/image_raw"     # no topics: as before

@@ -212,11 +212,11 @@ class DatasetCatalog:
     @classmethod
     def load(cls, path: str | Path | None = None) -> "DatasetCatalog":
         if path is not None:
-            raw = json.loads(Path(path).read_text())
+            raw = json.loads(Path(path).read_text(encoding="utf-8"))
         else:
             raw = json.loads(
                 resources.files("mvis.datasets")
-                .joinpath("dataset_catalog.json").read_text())
+                .joinpath("dataset_catalog.json").read_text(encoding="utf-8"))
         datasets = []
         for entry in raw["datasets"]:
             sources = [DataSource(**s) for s in entry.pop("sources")]

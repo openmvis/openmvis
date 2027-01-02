@@ -30,6 +30,7 @@ or a Kalibr camchain) for any other rig.
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass, field
 
 from mvis.core.paths import datasets_root
@@ -100,7 +101,8 @@ class SimStudyConfig:
     state_hz_list: list = field(default_factory=list)  # non-empty => state_hz x td grid
 
     # cached / derived
-    cache: str = "/tmp/mvis_aruco16_detcache"
+    cache: str = field(default_factory=lambda: os.path.join(
+        tempfile.gettempdir(), "mvis_aruco16_detcache"))   # /tmp on Linux
 
     # ----- construction from a shared cam-IMU run config -----
     @classmethod

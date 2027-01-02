@@ -59,12 +59,12 @@ def _link_target(raw):
 def _filled(template, tmp_path):
     """Write the template with its `<...>` placeholders replaced so it parses; numbers where
     the schema wants numbers."""
-    text = re.sub(r"<[^>\n]+>", "x", template.read_text())
+    text = re.sub(r"<[^>\n]+>", "x", template.read_text(encoding="utf-8"))
     for key, value in (("rows", "6"), ("cols", "6"), ("tag_size", "0.088"), ("tag_spacing", "0.3"),
                        ("gravity", "9.8013")):
         text = re.sub(rf"^(\s*{key}:) x", rf"\1 {value}", text, flags=re.M)
     path = tmp_path / template.name
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -74,7 +74,7 @@ def _unknown_keys(caplog):
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
 def test_relative_links_resolve(doc):
-    for raw in re.findall(r"\]\(([^)]+)\)", doc.read_text()):
+    for raw in re.findall(r"\]\(([^)]+)\)", doc.read_text(encoding="utf-8")):
         target = _link_target(raw)
         if not target or target.startswith(("http://", "https://", "mailto:")):
             continue
@@ -84,16 +84,16 @@ def test_relative_links_resolve(doc):
 @pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
 def test_named_commands_exist(doc):
     out = subprocess.run([sys.executable, "-m", "mvis.cli.main", "--help"],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, check=True, encoding="utf-8", errors="replace").stdout
     known = set(re.search(r"\{([a-z0-9,-]+)\}", out).group(1).split(","))
-    named = set(re.findall(r"`mvis ([a-z][a-z0-9-]*)", doc.read_text()))
+    named = set(re.findall(r"`mvis ([a-z][a-z0-9-]*)", doc.read_text(encoding="utf-8")))
     assert named <= known, f"{doc.name} names unknown commands: {sorted(named - known)}"
 
 
 @needs_skill
 def test_cam_template_parses_without_unknown_keys_and_states_the_defaults(tmp_path, caplog):
     path = _filled(SKILL / "templates" / "cam.yaml", tmp_path)
-    raw = yaml.safe_load(path.read_text())
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert raw["mode"] == "cam"
     with caplog.at_level(logging.WARNING, logger="mvis.core.config_parser"):
         cfg = C.CamRunConfig.from_yaml(str(path))
@@ -106,7 +106,7 @@ def test_cam_template_parses_without_unknown_keys_and_states_the_defaults(tmp_pa
 @needs_skill
 def test_cam_imu_template_parses_without_unknown_keys_and_states_the_defaults(tmp_path, caplog):
     path = _filled(SKILL / "templates" / "cam_imu.yaml", tmp_path)
-    raw = yaml.safe_load(path.read_text())
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert raw["mode"] == "cam-imu"
     with caplog.at_level(logging.WARNING, logger="mvis.core.config_parser"):
         C.CamImuRunConfig.from_yaml(str(path))
@@ -129,7 +129,7 @@ def test_cam_imu_template_parses_without_unknown_keys_and_states_the_defaults(tm
 
 @needs_skill
 def test_sample_dataset_keys_are_catalogued():
-    text = (SKILL / "references" / "datasets.md").read_text()
+    text = (SKILL / "references" / "datasets.md").read_text(encoding="utf-8")
     named = set(re.findall(r"^\| `([a-z0-9_]+)`", text, re.M))
     named |= set(re.findall(r"--dataset ([a-z0-9_]+)", text))
     named |= set(re.findall(r"--select ([a-z0-9_]+)/", text))
@@ -140,7 +140,7 @@ def test_sample_dataset_keys_are_catalogued():
 
 @needs_settings
 def test_settings_allow_the_commands_the_skill_runs():
-    allow = set(json.loads(SETTINGS.read_text())["permissions"]["allow"])
+    allow = set(json.loads(SETTINGS.read_text(encoding="utf-8"))["permissions"]["allow"])
     expected = {"Bash(mvis --version)", "Bash(mvis inspect:*)", "Bash(mvis check:*)",
                 "Bash(mvis verdict:*)", "Bash(mvis run:*)", "Bash(mvis roundtrip:*)",
                 "Bash(mvis datasets list:*)", "Bash(which mvis)",

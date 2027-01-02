@@ -242,7 +242,8 @@ def apply_quality_gates(
         all_frames, pose_stats = filter_ref_frames_by_pooled_tags(
             all_frames,
             reference_camera=reference_camera,
-            num_expected_tags=num_expected,
+            # a board made to be seen in part (coded dot board) names the points one view needs
+            num_expected_tags=getattr(board, "expected_points_per_view", None) or num_expected,
             corners_per_tag=corners_per_tag,
             min_tag_floor=config.min_pose_tag_floor,
             min_pooled_tag_fraction=config.min_pose_tag_fraction,

@@ -55,7 +55,7 @@ def load_thumb_index(thumb_dir, cam_id):
     if not path.exists():
         return None
     ts, paths = [], []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         try:
             idx, t = line.split(",")
             ts.append(float(t))

@@ -39,7 +39,7 @@ def _cam_imu_json(tmp_path, **over):
                                        cam_chi2_dof=0.8, imu_chi2_dof=0.9))
     d.update(over)
     p = tmp_path / "cam_imu.json"
-    p.write_text(json.dumps(d))
+    p.write_text(json.dumps(d), encoding="utf-8")
     return str(p)
 
 
@@ -75,14 +75,14 @@ def test_verdict_camera_only(tmp_path):
          "reprojection_errors": {"per_camera": [
              {"camera": 0, "rms": 0.4, "median": 0.3, "p95": 0.7, "num_observations": 4000}]}}
     p = tmp_path / "calib.yaml"
-    p.write_text(yaml.safe_dump(d))
+    p.write_text(yaml.safe_dump(d), encoding="utf-8")
     v = assess(str(p))
     assert v.grade == "RED" and "intr.focal_positive" in _ids(v, "fail")
 
 
 def _write_cfg(tmp_path, d):
     p = tmp_path / "cfg.yaml"
-    p.write_text(yaml.safe_dump(d))
+    p.write_text(yaml.safe_dump(d), encoding="utf-8")
     return str(p)
 
 
@@ -155,13 +155,13 @@ def _euroc(tmp_path, accel_scale=1.0):
     (root / "cam0" / "data").mkdir(parents=True)
     (root / "imu0").mkdir()
     t0 = 1_000_000_000_000
-    with open(root / "cam0" / "data.csv", "w") as f:
+    with open(root / "cam0" / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],filename\n")
         for i in range(5):
             name = f"{t0 + i * 50_000_000}.png"
             Image.fromarray(np.zeros((48, 64), np.uint8)).save(root / "cam0" / "data" / name)
             f.write(f"{t0 + i * 50_000_000},{name}\n")
-    with open(root / "imu0" / "data.csv", "w") as f:
+    with open(root / "imu0" / "data.csv", "w", encoding="utf-8") as f:
         f.write("#t,wx,wy,wz,ax,ay,az\n")
         for i in range(400):
             f.write(f"{t0 + i * 5_000_000},0.01,0.0,0.0,0.0,0.0,{9.81 * accel_scale}\n")
@@ -187,7 +187,7 @@ def test_inspect_accel_in_g_fails(tmp_path):
 def test_skill_templates_have_no_unknown_keys(tmp_path, name):
     """Drift guard: the mvis-calibrate templates only use keys the parser knows."""
     import re
-    src = open(os.path.join(REPO, ".claude/skills/mvis-calibrate/templates", name)).read()
+    src = open(os.path.join(REPO, ".claude/skills/mvis-calibrate/templates", name), encoding="utf-8").read()
     numeric = {"rows", "cols", "tag_size", "tag_spacing"}
     src = re.sub(r"^(\s*-?\s*(\w+)):\s*<[^>\n]*>", lambda m: f"{m.group(1)}: "
                  + ("6" if m.group(2) in ("rows", "cols") else
@@ -195,7 +195,7 @@ def test_skill_templates_have_no_unknown_keys(tmp_path, name):
                     "9.8013" if m.group(2) == "gravity" else "x"), src, flags=re.M)
     src = re.sub(r"\[<[^\]]*\]", "[/a]", src)
     p = tmp_path / name
-    p.write_text(src)
+    p.write_text(src, encoding="utf-8")
     found = check_config(str(p))
     assert not [f for f in found if f.id in ("config.unknown_key", "config.parse", "config.mode")], \
         [(f.id, f.message) for f in found]
@@ -276,11 +276,11 @@ def test_out_creates_missing_run_folder(tmp_path, monkeypatch, capsys, cmd, key,
     with pytest.raises(SystemExit) as e:
         main()
     assert e.value.code in (0, 1)
-    assert json.loads(out.read_text())[key] in ok
+    assert json.loads(out.read_text(encoding="utf-8"))[key] in ok
 
 
 def _allowlist():
-    with open(os.path.join(REPO, ".claude", "settings.json")) as f:
+    with open(os.path.join(REPO, ".claude", "settings.json"), encoding="utf-8") as f:
         return json.load(f)["permissions"]["allow"]
 
 
@@ -306,7 +306,7 @@ def test_settings_allowlist_matches_cli(monkeypatch, capsys):
 def test_skill_creates_solve_log_folders():
     """Stage 5 redirects logs into <run>/05_solve/attempt-NN/; the shell needs
     the folder before mvis starts, so the skill must create it."""
-    with open(os.path.join(REPO, ".claude", "skills", "mvis-calibrate", "SKILL.md")) as f:
+    with open(os.path.join(REPO, ".claude", "skills", "mvis-calibrate", "SKILL.md"), encoding="utf-8") as f:
         skill = f.read()
     stage5 = skill[skill.index("## Stage 5"):skill.index("## Stage 6")]
     assert "> <run>/05_solve/attempt-01/" in stage5

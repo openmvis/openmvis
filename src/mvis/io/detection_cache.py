@@ -57,7 +57,7 @@ def legacy_json_frames(cache_path) -> dict:
     if not cache_path.exists():
         return {}
     try:
-        with open(cache_path) as f:
+        with open(cache_path, encoding="utf-8") as f:
             data = json.load(f)
     except Exception as e:
         logger.warning(f"  Failed to parse {cache_path}: {e}")
@@ -100,7 +100,7 @@ class DetectionCache:
         if not self._path.exists():
             return False
         try:
-            with open(self._path) as f:
+            with open(self._path, encoding="utf-8") as f:
                 data = json.load(f)
             return data.get("cache_key") == _compute_cache_key(source_path, board_config)
         except Exception:
@@ -160,7 +160,7 @@ class DetectionCache:
             "cameras": cameras,
         }
 
-        with open(self._path, "w") as f:
+        with open(self._path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
 
         total = sum(len(frames) for frames in all_frames.values())
@@ -177,7 +177,7 @@ class DetectionCache:
         if not self.is_valid(source_path, board_config):
             raise ValueError("Cache is invalid or missing")
 
-        with open(self._path) as f:
+        with open(self._path, encoding="utf-8") as f:
             data = json.load(f)
 
         all_frames = {}

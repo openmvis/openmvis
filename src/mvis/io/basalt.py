@@ -56,14 +56,14 @@ STATUS = "basalt_status.json"
 
 def read_calibration(path):
     """The calibration dict of a Basalt calibration.json (cereal's value0 wrapper removed)."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         d = json.load(f)
     return d.get("value0", d)
 
 
 def _status(d):
     p = os.path.join(d, STATUS)
-    return json.load(open(p)) if os.path.exists(p) else None
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
 
 
 def pose_mm_rotvec(T):

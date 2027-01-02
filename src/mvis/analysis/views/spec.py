@@ -190,7 +190,7 @@ def reference_rig(reference: dict | None, cams_R: list, n: int) -> dict | None:
     if reference.get("camchain"):
         import yaml
         from mvis.io.kalibr import read_camchain_imucam
-        doc = yaml.safe_load(open(str(reference["camchain"])).read())
+        doc = yaml.safe_load(open(str(reference["camchain"]), encoding="utf-8").read())
         chain = read_camchain_imucam(doc)
         order = reference.get("order") or list(range(len(chain)))
         for i in range(n):

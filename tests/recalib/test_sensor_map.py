@@ -119,7 +119,7 @@ def _apply_calib_mapping_before(rig, map_path, cfg):
     """The mapping block `mvis apply-calib` had inline before resolve_mapping."""
     import yaml
     if map_path:
-        with open(map_path) as f:
+        with open(map_path, encoding="utf-8") as f:
             m = yaml.safe_load(f)
         return m["base_imu_topic"], m["mapping"]
     elif "mapping" in cfg and "base_imu_topic" in cfg:
@@ -131,7 +131,7 @@ def _recalib_batch_mapping_before(rig, map_path):
     """The mapping block scripts/recalib_batch.py had inline (it reads no recalib config)."""
     import yaml
     if map_path:
-        with open(map_path) as f:
+        with open(map_path, encoding="utf-8") as f:
             m = yaml.safe_load(f)
         return m["base_imu_topic"], m["mapping"]
     return derive_mapping(rig)
@@ -140,7 +140,7 @@ def _recalib_batch_mapping_before(rig, map_path):
 def _map_file(tmp_path):
     import yaml
     p = tmp_path / "map.yaml"
-    p.write_text(yaml.safe_dump({"base_imu_topic": "/a", "mapping": {"/a": "imu0", "/c": "cam0"}}))
+    p.write_text(yaml.safe_dump({"base_imu_topic": "/a", "mapping": {"/a": "imu0", "/c": "cam0"}}), encoding="utf-8")
     return str(p)
 
 
@@ -164,7 +164,7 @@ def _recalib_configs():
     out = []
     for p in sorted((root / "examples").rglob("*.yaml")):
         try:
-            d = yaml.safe_load(p.read_text())
+            d = yaml.safe_load(p.read_text(encoding="utf-8"))
         except yaml.YAMLError:
             continue
         if isinstance(d, dict) and "calib" in d and "input" in d:
@@ -192,7 +192,7 @@ def test_resolve_mapping_flags_only_derive_failures(tmp_path):
     yaml rejects with a ValueError (bad date) raises that plain ValueError, as before."""
     from mvis.recalib.sensor_map import MappingDeriveError, resolve_mapping
     bad = tmp_path / "bad_map.yaml"
-    bad.write_text("when: 2026-13-01\nbase_imu_topic: /a\nmapping: {/a: imu0}\n")
+    bad.write_text("when: 2026-13-01\nbase_imu_topic: /a\nmapping: {/a: imu0}\n", encoding="utf-8")
     with pytest.raises(ValueError) as ei:
         resolve_mapping(_rig_with_topics(), str(bad))
     assert not isinstance(ei.value, MappingDeriveError)
@@ -208,6 +208,6 @@ def test_cli_callers_word_the_derive_message_only_for_derive_failures():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[2]
     for f in ("src/mvis/cli/main.py", "scripts/recalib_batch.py"):
-        s = (root / f).read_text()
+        s = (root / f).read_text(encoding="utf-8")
         i = s.index("cannot auto-derive mapping")
         assert "except MappingDeriveError as e:" in s[max(0, i - 300):i], f

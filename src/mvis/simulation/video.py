@@ -503,7 +503,7 @@ def _detections_from_cache(path, cam_index=0) -> dict:
     """Read a DetectionCache json (mvis.io.detection_cache format) into a cam-dict
     (`t_cam`, `uv_list`, `ids_list`, `image_size`) for one camera."""
     import json
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     cam = data["cameras"][str(cam_index)]
     t_cam, uv_list, ids_list, img = [], [], [], None

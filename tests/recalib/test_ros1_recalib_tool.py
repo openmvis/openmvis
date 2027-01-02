@@ -91,7 +91,7 @@ def capture(tmp_path):
                      "distortion": {"model": "radtan", "coeffs": [0.0] * 4}}],
     }
     calib = tmp_path / "calib.yaml"
-    calib.write_text(yaml.safe_dump(calibration))
+    calib.write_text(yaml.safe_dump(calibration), encoding="utf-8")
     return {"bag": bag, "calib": calib, "ts": ts, "pixels": pixels}
 
 
@@ -180,10 +180,10 @@ def test_padded_mono8_undistortion_exports_a_readable_bag(capture, tmp_path):
 
 
 def test_requested_unsupported_undistortion_publishes_no_outputs(capture, tmp_path):
-    calibration = yaml.safe_load(capture["calib"].read_text())
+    calibration = yaml.safe_load(capture["calib"].read_text(encoding="utf-8"))
     calibration["cameras"][0]["distortion"] = {
         "model": "double_sphere", "coeffs": [0.5, 0.5]}
-    capture["calib"].write_text(yaml.safe_dump(calibration))
+    capture["calib"].write_text(yaml.safe_dump(calibration), encoding="utf-8")
     output = tmp_path / "unsupported.bag"
     with pytest.raises(ValueError):
         export_ros1(capture["calib"], capture["bag"], output,
@@ -248,7 +248,10 @@ def test_protected_destinations_are_unchanged(capture, tmp_path, target):
         output = capture["bag"]
     elif target == "input_symlink":
         output = tmp_path / "input-link.bag"
-        output.symlink_to(capture["bag"])
+        try:
+            output.symlink_to(capture["bag"])
+        except OSError as exc:   # Windows without Developer Mode / admin rights
+            pytest.skip(f"cannot create symlinks here: {exc}")
     else:
         output = capture["calib"]
     previous_output = output.read_bytes()
@@ -268,7 +271,7 @@ def test_cli_overrides_all_config_controls_and_resolves_relative_paths(
         "calib": capture["calib"].name, "input": capture["bag"].name,
         "output": output.name,
         "corrections": dict.fromkeys(_CONTROLS, config_value),
-    }))
+    }), encoding="utf-8")
     elsewhere = tmp_path / "unrelated-cwd"
     elsewhere.mkdir()
     flags = ["--" + ("" if cli_value else "no-") + name.replace("_", "-")
@@ -278,10 +281,10 @@ def test_cli_overrides_all_config_controls_and_resolves_relative_paths(
     completed = subprocess.run(
         [sys.executable, str(_REPO / "tools/ros1_recalib/run.py"),
          "--config", str(config), *flags], cwd=elsewhere, env=env,
-        capture_output=True, text=True, timeout=30)
+        capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace")
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert output.is_file()
-    provenance = yaml.safe_load(Path(str(output) + ".recalib.yaml").read_text())
+    provenance = yaml.safe_load(Path(str(output) + ".recalib.yaml").read_text(encoding="utf-8"))
     assert provenance["requested_options"] == dict.fromkeys(_CONTROLS, cli_value)
     assert provenance["calib_sha256"] == hashlib.sha256(capture["calib"].read_bytes()).hexdigest()
     if not cli_value:
@@ -305,7 +308,7 @@ def test_cli_explicit_paths_export_without_config(capture, tmp_path):
          "--calib", str(capture["calib"]), "--input", str(capture["bag"]),
          "--output", str(output),
          *["--no-" + name.replace("_", "-") for name in _CONTROLS]],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        cwd=tmp_path, capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace")
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert _records(output) == _records(capture["bag"])
 
@@ -315,13 +318,13 @@ def test_config_controls_apply_without_flags_and_cli_output_overrides_config(cap
     config.write_text(yaml.safe_dump({
         "calib": capture["calib"].name, "input": capture["bag"].name,
         "output": "unused.bag", "corrections": dict.fromkeys(_CONTROLS, False),
-    }))
+    }), encoding="utf-8")
     elsewhere = tmp_path / "cli-working-directory"
     elsewhere.mkdir()
     completed = subprocess.run(
         [sys.executable, str(_REPO / "tools/ros1_recalib/run.py"),
          "--config", str(config), "--output", "selected.bag"],
-        cwd=elsewhere, capture_output=True, text=True, timeout=30)
+        cwd=elsewhere, capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace")
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert _records(elsewhere / "selected.bag") == _records(capture["bag"])
     assert not (tmp_path / "unused.bag").exists()
@@ -336,10 +339,10 @@ def test_cli_rejects_ambiguous_or_unknown_controls_without_output(capture, tmp_p
     config.write_text(yaml.safe_dump({
         "calib": str(capture["calib"]), "input": str(capture["bag"]),
         "output": str(output), "corrections": corrections,
-    }))
+    }), encoding="utf-8")
     completed = subprocess.run(
         [sys.executable, str(_REPO / "tools/ros1_recalib/run.py"), "--config", str(config)],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        cwd=tmp_path, capture_output=True, text=True, timeout=30, encoding="utf-8", errors="replace")
     assert completed.returncode != 0
     assert not output.exists()
 
@@ -385,9 +388,9 @@ def _write_custom_bag(path, ts, imu_rows=(), images=(), compressed=()):
 
 
 def _set_calib(calib_path, **camera):
-    doc = yaml.safe_load(calib_path.read_text())
+    doc = yaml.safe_load(calib_path.read_text(encoding="utf-8"))
     doc["cameras"][0].update(camera)
-    calib_path.write_text(yaml.safe_dump(doc))
+    calib_path.write_text(yaml.safe_dump(doc), encoding="utf-8")
 
 
 _IMU_ROWS = [(10**9 + k * 10_000_000, 10**9 + k * 10_000_000, [k, 0.0, 0.0])
@@ -447,9 +450,9 @@ def test_t_ga_negative_offset_sorts_headers_and_counts_edge_clamps(capture, tmp_
     source = tmp_path / "unordered.bag"
     _write_custom_bag(source, ts, imu_rows=rows, images=[
         (1_010_000_000, 1_005_000_000, "mono8", 2, 2, 2, np.zeros(4))])
-    doc = yaml.safe_load(capture["calib"].read_text())
+    doc = yaml.safe_load(capture["calib"].read_text(encoding="utf-8"))
     doc["imus"][0]["t_ga"] = -0.005
-    capture["calib"].write_text(yaml.safe_dump(doc))
+    capture["calib"].write_text(yaml.safe_dump(doc), encoding="utf-8")
     output = tmp_path / "unordered-out.bag"
     export_ros1(capture["calib"], source, output, options=replace(_OFF, t_ga=True))
     got = {_stamp(m): m.linear_acceleration.x
@@ -457,7 +460,7 @@ def test_t_ga_negative_offset_sorts_headers_and_counts_edge_clamps(capture, tmp_
     # a'(t) = a(t - 5 ms): 0 ms clamps to 0; 10 ms -> 5; 20 ms -> 15
     assert got == pytest.approx({10**9: 0.0, 10**9 + 10_000_000: 5.0,
                                  10**9 + 20_000_000: 15.0})
-    prov = yaml.safe_load(Path(str(output) + ".recalib.yaml").read_text())
+    prov = yaml.safe_load(Path(str(output) + ".recalib.yaml").read_text(encoding="utf-8"))
     assert prov["t_ga"]["topics"]["/imu0"]["edge_clamped_messages"] == 1
 
 
@@ -523,14 +526,14 @@ def test_publish_rolls_back_bag_when_sidecar_target_appears(capture, tmp_path, m
 
     def racing(staged, target):
         if target == sidecar:
-            sidecar.write_text("someone else")
+            sidecar.write_text("someone else", encoding="utf-8")
         return real_publish_one(staged, target)
 
     monkeypatch.setattr(export_mod, "_publish_one", racing)
     with pytest.raises(FileExistsError):
         export_ros1(capture["calib"], capture["bag"], output, options=_OFF)
     assert not output.exists()
-    assert sidecar.read_text() == "someone else"
+    assert sidecar.read_text(encoding="utf-8") == "someone else"
 
 
 def test_imu_and_camera_corrections_match_library_apply_calibration(capture, tmp_path):

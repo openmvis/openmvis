@@ -1,0 +1,55 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.2756 841.8898] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1058 >>
+stream
+0 g
+116.2205 685.9843 85.0394 85.0394 re f
+286.2992 685.9843 85.0394 85.0394 re f
+201.2598 600.9449 85.0394 85.0394 re f
+371.3386 600.9449 85.0394 85.0394 re f
+116.2205 515.9055 85.0394 85.0394 re f
+286.2992 515.9055 85.0394 85.0394 re f
+73.7008 813.1181 14.1732 0.8504 re f
+73.2756 799.3701 0.8504 14.1732 re f
+73.7008 472.9606 14.1732 0.8504 re f
+73.2756 473.3858 0.8504 14.1732 re f
+484.7244 813.1181 14.1732 0.8504 re f
+498.4724 799.3701 0.8504 14.1732 re f
+484.7244 472.9606 14.1732 0.8504 re f
+498.4724 473.3858 0.8504 14.1732 re f
+116.2205 461.4803 283.4646 3.4016 re f
+116.2205 457.2283 0.8504 11.9055 re f
+398.8346 457.2283 0.8504 11.9055 re f
+BT /F1 7 Tf 405.3543 461.4803 Td (100 mm) Tj ET
+561.2598 487.5591 3.4016 283.4646 re f
+557.0079 770.1732 11.9055 0.8504 re f
+557.0079 487.5591 11.9055 0.8504 re f
+BT /F1 7 Tf 28.3465 56.6929 Td (Chessboard 4 x 3 squares \(3 x 2 inner corners\), square 30.00 mm) Tj ET
+BT /F1 7 Tf 28.3465 44.7874 Td (Print at 100 % \(actual size, no 'fit to page'\). Check both scale bars measure 100 mm.  MVIS test) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001361 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1431
+%%EOF

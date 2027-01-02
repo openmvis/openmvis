@@ -205,12 +205,13 @@ class DotBoard(Chessboard):
         return None
 
     @staticmethod
-    def _centre(norm, contour):
-        """Sub-pixel centre of one dot: the centroid of its darkness, (white - I) /
-        (white - core) clipped to [0, 1], over the blob grown by EDGE_PX to take in its
-        blurred edge; the blob's inside counts as fully dark, so the ruler marks don't
-        weigh. White = median of a ring just outside, core = the blob's 10th percentile: both
-        local, so no threshold or brightness slope moves the centre."""
+    def _darkness(norm, contour):
+        """(darkness, blob mask, x0, y0) of one dot on a patch of `norm` whose corner is
+        (x0, y0): darkness = (white - I) / (white - core) clipped to [0, 1], over the blob
+        grown by EDGE_PX to take in its blurred edge; the blob's inside counts as fully
+        dark, so the ruler marks don't weigh. White = median of a ring just outside, core =
+        the blob's 10th percentile: both local, so no threshold or brightness slope
+        moves it."""
         import cv2
         x, y, w, h = cv2.boundingRect(contour)
         p = 2 * EDGE_PX + 1
@@ -225,6 +226,14 @@ class DotBoard(Chessboard):
         core = np.percentile(roi[filled > 0], 10)
         wgt = np.clip((white - roi) / max(white - core, 1e-3), 0, 1) * grown
         wgt[cv2.erode(filled, np.ones((3, 3), np.uint8)) > 0] = 1.0
+        return wgt, filled, x0, y0
+
+    @staticmethod
+    def _centre(norm, contour, dark=None):
+        """Sub-pixel centre of one dot: the centroid of its darkness (`_darkness`, or `dark`
+        when the caller has it already)."""
+        import cv2
+        wgt, _, x0, y0 = dark or DotBoard._darkness(norm, contour)
         m = cv2.moments(wgt)
         if m["m00"] <= 0:               # no darkness left (a tiny blob in a dark ring)
             m, x0, y0 = cv2.moments(contour), 0, 0

@@ -58,7 +58,7 @@ def test_preset_merge_and_override():
 
 def test_preset_from_yaml_file(tmp_path):
     p = tmp_path / "rig.yaml"
-    p.write_text("edge_views:\n  defaults:\n    views: {rings_deg: [70]}\n")
+    p.write_text("edge_views:\n  defaults:\n    views: {rings_deg: [70]}\n", encoding="utf-8")
     assert C.load({"preset": str(p)})["defaults"]["views"]["rings_deg"] == [70]
 
 

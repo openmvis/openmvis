@@ -51,7 +51,7 @@ def test_stream_maps_local_indices_to_config_ids_across_types(tmp_path):
     _images(tmp_path / "left", [10, 11])
     _images(tmp_path / "right", [20])
     stamps = tmp_path / "t.csv"
-    stamps.write_text("000.png,5.5\n")
+    stamps.write_text("000.png,5.5\n", encoding="utf-8")
     cams = [_cam(3, "images", tmp_path / "left"),
             _cam(9, "timestamped_images", f"{tmp_path / 'right'},{stamps}")]
     got = [(cid, int(img[0, 0]), t) for cid, img, t in stream_cameras(cams)]

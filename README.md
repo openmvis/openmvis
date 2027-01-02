@@ -57,8 +57,8 @@ multi-IMU rigs. OpenMVIS is the project, MVIS is the calibration toolbox, and
   recordings on Hugging Face. [Datasets](https://openmvis.com/datasets/)
 - **Pure Python**: `pip install`, no C++ build or ROS workspace. Linux and
   macOS, Python 3.11 and 3.12 (GTSAM ships no wheels below cp311; `numpy<2`
-  has no 3.13 wheel). Windows: tentative; it has run there, but GTSAM ships no
-  Windows wheels on PyPI, so install steps aren't written up yet.
+  has no 3.13 wheel). Windows: tentative; GTSAM ships no Windows wheels on
+  PyPI, so it comes from conda-forge (see Get started).
   [Requirements](https://openmvis.com/getting-started/requirements/)
 
 The validation behind these claims is on
@@ -123,6 +123,14 @@ Optional extras: `apriltag` (AprilGrid), `aruco` (opencv-contrib), `ros1` (ROS1
 bags, no ROS needed), `mcap` (MCAP episodes), `viz` (Rerun viewer), `dev`
 (pytest). For development, clone and `pip install -e ".[apriltag,aruco,ros1,dev]"`.
 
+On Windows (tentative), a clone's `scripts\setup_env.ps1` builds a conda `mvis`
+env with GTSAM 4.2.2 and NumPy 1.26 from conda-forge, installs MVIS with the
+extras and runs `mvis check --env --smoke`:
+`powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1`. Activate the
+env before running `mvis` (its GTSAM and BLAS DLLs must be on `PATH`), and run
+`scripts/test.sh` from Git Bash. The Kalibr and Basalt comparison scripts are
+Linux-only.
+
 A first calibration on a VI-Rig recording (the download needs no Hugging Face
 account):
 
@@ -156,6 +164,8 @@ Everything else is on openmvis.com:
 - [Guides](https://openmvis.com/guides/board-setup/): board setup, calibration
   motion, camera, camera-IMU, rolling shutter, multi-sensor rigs, round trip,
   simulation
+- [Making and checking boards](doc/board_generator.md): `mvis board make`, `check`, ready-made boards in
+  [examples/boards](examples/boards/README.md)
 - [Configuration](https://openmvis.com/reference/configuration/),
   [CLI](https://openmvis.com/reference/cli/),
   [Python API](https://openmvis.com/reference/python-api/),

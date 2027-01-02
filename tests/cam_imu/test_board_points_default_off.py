@@ -78,7 +78,7 @@ def test_camera_only_unset_equals_false_and_has_no_heights(tmp_path, monkeypatch
 
     def solve(value):
         p = tmp_path / "c.yaml"
-        p.write_text("input: {cameras: []}\n" + BOARD + "solve: {}\n" + _estimate(value))
+        p.write_text("input: {cameras: []}\n" + BOARD + "solve: {}\n" + _estimate(value), encoding="utf-8")
         on = CamRunConfig.from_yaml(str(p)).optimizer.optimize_board_points
         opts = OptimizerOptions(max_iterations=8, pixel_sigma=1.0, board_heights=on)
         return Optimizer(board, opts).solve_single_camera(frames, intr, dist, poses, distortion_model="radtan",
@@ -114,7 +114,7 @@ def _check_cam_imu(tmp_path, monkeypatch, vision_pose):
         p = tmp_path / "c.yaml"
         p.write_text("input: {format: euroc, path: x}\n" + BOARD + "camera_input: {path: y}\n"
                      f"solve: {{max_iterations: 2, vision_pose: {vision_pose}}}\noutput: {{path: z.json}}\n"
-                     + _estimate(value))
+                     + _estimate(value), encoding="utf-8")
         return recover(cams, gt.board_points_local, t_imu, w_m, a_m, aux, CamImuRunConfig.from_yaml(str(p)).solve)
 
     unset, false = solve(None), solve("false")

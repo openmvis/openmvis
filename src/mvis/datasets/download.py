@@ -41,7 +41,7 @@ def hf_token() -> str | None:
         return os.environ["HF_TOKEN"].strip()
     home = os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface"))
     path = Path(os.environ.get("HF_TOKEN_PATH", os.path.join(home, "token")))
-    return path.read_text().strip() or None if path.is_file() else None
+    return path.read_text(encoding="utf-8").strip() or None if path.is_file() else None
 
 
 def _is_hf(url: str) -> bool:

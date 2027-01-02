@@ -86,7 +86,7 @@ def test_run_subset_uses_cam0_and_the_first_imus(tmp_path, monkeypatch):
     assert len(calls) == 1 and calls[0][0].solve.aux_imu_stride == 7
     assert out == {"seed": 3, "sigma_px": 0.5, "reproj_rms_px": 0.5, "rows": [{"pass_": True}, {"pass_": False}],
                    "n_fail": 1}
-    assert json.loads(out_path.read_text()) == out
+    assert json.loads(out_path.read_text(encoding="utf-8")) == out
 
 
 def test_run_subset_keeps_the_config_stride_and_a_base_only_rig(tmp_path, monkeypatch):

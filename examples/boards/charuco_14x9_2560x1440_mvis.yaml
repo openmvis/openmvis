@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# ChArUco 14 x 9 squares (DICT_5X5_250), square 39.12 mm, marker 29.34 mm
+# For charuco_14x9_2560x1440.png shown at 100 % full screen (no OS scaling) on a 2560x1440 monitor with a 0.2716875 mm pixel pitch.
+# Ruler check: 547.7 mm across, 352.1 mm down (outer edges of the pattern, across and down).
+# If yours differ: mvis board check charuco_14x9_2560x1440_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# rows and cols count squares.
+board:
+  board_type: charuco
+  rows: 9
+  cols: 14
+  square_size: 0.039123
+  marker_size: 0.0293423
+  aruco_dict: DICT_5X5_250

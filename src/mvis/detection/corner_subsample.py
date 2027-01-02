@@ -86,8 +86,9 @@ def single_point_board(board) -> str | None:
 def single_point_board_type(board_type: str) -> str | None:
     """`single_point_board` for a config `board_type`, before any board is built."""
     from mvis.detection.charuco_board import CharucoBoard
+    from mvis.detection.coded_dot_board import CodedDotBoard
     from mvis.detection.dot_board import DotBoard
-    cls = {"charuco": CharucoBoard, "dotboard": DotBoard}.get(board_type)
+    cls = {"charuco": CharucoBoard, "dotboard": DotBoard, "coded_dotboard": CodedDotBoard}.get(board_type)
     return single_point_board(cls)
 
 

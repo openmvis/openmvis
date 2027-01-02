@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Chessboard 10 x 7 squares (9 x 6 inner corners), square 43.47 mm
+# For chessboard_10x7_2560x1440.png shown at 100 % full screen (no OS scaling) on a 2560x1440 monitor with a 0.2716875 mm pixel pitch.
+# Ruler check: 434.7 mm across, 304.3 mm down (outer edges of the pattern, across and down).
+# If yours differ: mvis board check chessboard_10x7_2560x1440_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# rows and cols count inner corners (squares - 1).
+board:
+  board_type: chessboard
+  rows: 6
+  cols: 9
+  square_size: 0.04347

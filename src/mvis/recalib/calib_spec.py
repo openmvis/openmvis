@@ -160,7 +160,7 @@ def load_rig_calib(path: str) -> RigCalib:
     :func:`mvis.io.cam_imu_output.write_cam_imu_calibration` (or
     equivalently ``yaml.safe_dump(build_cam_imu_dict(result), ...)``).
     """
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         d = yaml.safe_load(f)
 
     imus = [_imu_from_block(b) for b in d.get("imus", [])]

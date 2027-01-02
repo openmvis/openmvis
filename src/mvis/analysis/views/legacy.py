@@ -133,14 +133,14 @@ def backfill(run_dir, force: bool = False) -> str:
     report = d / "cam_imu_report.html"
     if not report.exists():
         return f"no report in {d}"
-    run = json.loads((d / "cam_imu.json").read_text())
-    cal = yaml.safe_load((d / "cam_imu_calib.yaml").read_text())["cameras"]
+    run = json.loads((d / "cam_imu.json").read_text(encoding="utf-8"))
+    cal = yaml.safe_load((d / "cam_imu_calib.yaml").read_text(encoding="utf-8"))["cameras"]
     cams = [{"model": (c.get("distortion") or {}).get("model") or c.get("model"), "intr": r["intr"], "size": c["image_size"]}
             for c, r in zip(cal, run["cams"])]
-    scene = scene_from_report(report.read_text(), cams)
+    scene = scene_from_report(report.read_text(encoding="utf-8"), cams)
     if scene is None:
         return f"no process figure in {report}"
-    out.write_text(json.dumps({"scene": scene, "rig": None, "from": "legacy report"}, separators=(",", ":"), allow_nan=False))
+    out.write_text(json.dumps({"scene": scene, "rig": None, "from": "legacy report"}, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     return f"wrote {out} ({out.stat().st_size // 1024} kB)"
 
 

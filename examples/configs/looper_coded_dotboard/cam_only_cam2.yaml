@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Looper Insight 9 on the 12 x 7 coded dot board shown on a screen: your own recording as a EuRoC folder under
+# data/coded_dotboard_01/mav0; see README.md in this folder. Needs MVIS 0.6.0 or newer.
+mode: cam
+input:
+  cameras:
+  - camera_id: 0
+    name: cam2
+    source_type: euroc
+    source_path: data/coded_dotboard_01/mav0/cam2
+    distortion_model: equidistant
+    shutter_type: rolling
+board:                           # examples/boards/coded_dotboard_12x7_2560x1440_mvis.yaml; check yours with a ruler
+  board_type: coded_dotboard
+  rows: 7
+  cols: 12
+  square_size: 0.0556959
+  dot_diameter: 0.0369495
+  dot_diameter_small: 0.0228218
+  code: |-
+    101110001001
+    000110011000
+    000011000110
+    010100101111
+    010000010101
+    011111111101
+    111000100011
+solve:
+  max_iterations: 30
+  max_init_frames: 100
+  pixel_sigma: 1.0
+  huber_threshold: 1.345
+estimate:
+  board_points: true
+  camera:
+    tr: true
+output:
+  path: out/coded-dotboard-01/cam_only_cam2.yaml
+  format: yaml
+reference_camera: 0
+optimize_time_offset: false
+rerun_visualization: false
+corner_subsample: all

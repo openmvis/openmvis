@@ -25,7 +25,7 @@ CATALOG = Path(mvis.datasets.__file__).with_name("dataset_catalog.json")
 
 
 def _sources(key="mvis_4imus_4cams_full"):
-    data = json.loads(CATALOG.read_text())
+    data = json.loads(CATALOG.read_text(encoding="utf-8"))
     entry = next(d for d in data["datasets"] if d["key"] == key)
     return {s["sequence"]: s for s in entry["sources"]}
 

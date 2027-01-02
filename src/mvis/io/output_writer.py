@@ -284,7 +284,7 @@ class OutputWriter:
     def write_calibration_yaml(result: CalibrationResult, path: str) -> None:
         """Write calibration-only YAML (File 1)."""
         data = OutputWriter.to_calibration_dict(result)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             for reason in (result.joint_solve or {}).get("reasons", []):
                 f.write(f"# DO NOT USE, the joint solve failed: {reason}\n")
             yaml.dump(data, f, default_flow_style=False, sort_keys=False)
@@ -303,21 +303,21 @@ class OutputWriter:
             config_path=config_path,
             detection_filter_stats=detection_filter_stats,
         )
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             yaml.dump(data, f, default_flow_style=False, sort_keys=False)
 
     @staticmethod
     def write_yaml(result: CalibrationResult, path: str) -> None:
         """Write result to a YAML file (back-compat: calibration + timings)."""
         data = OutputWriter.to_dict(result)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             yaml.dump(data, f, default_flow_style=False, sort_keys=False)
 
     @staticmethod
     def write_json(result: CalibrationResult, path: str) -> None:
         """Write result to a JSON file."""
         data = OutputWriter.to_dict(result)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, default=_ndarray_to_list)
 
     @staticmethod

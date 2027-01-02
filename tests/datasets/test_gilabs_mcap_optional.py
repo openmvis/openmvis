@@ -23,7 +23,7 @@ BLOCK = "import sys; sys.modules['mcap'] = None; sys.modules['mcap.reader'] = No
 
 
 def _run(code, *argv):
-    return subprocess.run([sys.executable, "-c", BLOCK + code, *argv], capture_output=True, text=True, timeout=120)
+    return subprocess.run([sys.executable, "-c", BLOCK + code, *argv], capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace")
 
 
 def test_module_imports_without_the_extra():

@@ -74,7 +74,7 @@ def test_load_rig_calib_reconstructs_base_imu(tmp_path):
     # (yaml.safe_dump works on the full dict — confirmed: all values are plain Python types)
     d = build_cam_imu_dict(_Result(xi))
     path = tmp_path / "calib.yaml"
-    path.write_text(yaml.safe_dump(d, sort_keys=False))
+    path.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     rig = load_rig_calib(str(path))
 
@@ -122,7 +122,7 @@ def test_missing_imu_intr_xi_raises(tmp_path):
         "cameras": [],
     }
     path = tmp_path / "stale.yaml"
-    path.write_text(yaml.safe_dump(d, sort_keys=False))
+    path.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     with pytest.raises(ValueError, match="imu_intr_xi"):
         load_rig_calib(str(path))
@@ -155,7 +155,7 @@ def test_aux_imu_without_xi_loads_identity(tmp_path):
         "cameras": [],
     }
     path = tmp_path / "multi_imu.yaml"
-    path.write_text(yaml.safe_dump(d, sort_keys=False))
+    path.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     rig = load_rig_calib(str(path))
 
@@ -190,7 +190,7 @@ def test_aux_imu_with_xi_is_honored(tmp_path):
         "cameras": [],
     }
     path = tmp_path / "multi_imu_xi.yaml"
-    path.write_text(yaml.safe_dump(d, sort_keys=False))
+    path.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     rig = load_rig_calib(str(path))
     ref = ImuModel.from_tangent(xi_aux, "rpng")
@@ -271,7 +271,7 @@ def test_aux_imu_intrinsics_serialized_and_loaded(tmp_path):
     assert aux["topic"] == "/imu1"
     np.testing.assert_allclose(aux["b_g"], aux_bg); np.testing.assert_allclose(aux["b_a"], aux_ba)
 
-    p = tmp_path / "calib.yaml"; p.write_text(yaml.safe_dump(d, sort_keys=False))
+    p = tmp_path / "calib.yaml"; p.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     rig = load_rig_calib(str(p))
     a = rig.aux_imus[0]
     assert a.topic == "/imu1" and a.td == 0.004
@@ -288,6 +288,6 @@ def test_aux_imu_without_intrinsics_back_compat(tmp_path):
     r = _Result(np.zeros(24)); r.imus = [dict(name="imu1", td=0.001)]
     d = build_cam_imu_dict(r, imu_topics=["/imu0", "/imu1"])
     assert "imu_intr_xi" not in d["imus"][1]
-    p = tmp_path / "c.yaml"; p.write_text(yaml.safe_dump(d, sort_keys=False))
+    p = tmp_path / "c.yaml"; p.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     rig = load_rig_calib(str(p))
     np.testing.assert_allclose(rig.aux_imus[0].intr.Dw(), np.eye(3), atol=1e-12)  # identity

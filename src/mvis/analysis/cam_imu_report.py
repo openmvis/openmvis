@@ -278,7 +278,7 @@ def _calib_yaml(result_files) -> dict | None:
     for pth in result_files or []:
         if str(pth).endswith("_calib.yaml") and os.path.exists(pth):
             try:
-                return yaml.safe_load(open(pth))
+                return yaml.safe_load(open(pth, encoding="utf-8"))
             except Exception:
                 return None
     return None
@@ -1348,5 +1348,5 @@ def write_views_sidecar(views: dict, path) -> None:
     import json
     from mvis.analysis.views.spec import without_frames
     out = {"scene": without_frames(views.get("scene")), "rig": views.get("rig")}
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"), allow_nan=False)

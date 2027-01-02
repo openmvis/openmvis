@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Hollow coded dot board 7 x 12, spacing 48.90 mm, dot 31.52 mm, hole 15.76 mm, code 64d2baf1
+# For coded_dotboard_hollow_12x7_2560x1440.png shown at 100 % full screen (no OS scaling) on a 2560x1440 monitor with a 0.2716875 mm pixel pitch.
+# Ruler check: 537.9 mm across, 293.4 mm down (centres of the top-left and top-right dots, and top-left and bottom-left (the crosses in their holes; without crosses, from one dot's left or top edge to the same edge of the other)).
+# If yours differ: mvis board check coded_dotboard_hollow_12x7_2560x1440_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# square_size is the full centre-to-centre spacing; code row 0 is the top row, 1 = ring, 0 = solid dot.
+board:
+  board_type: coded_dotboard
+  code_kind: hollow
+  rows: 7
+  cols: 12
+  square_size: 0.0489038
+  dot_diameter: 0.0315158
+  hole_diameter: 0.0157579
+  code: |-
+    101110001001
+    000110011000
+    000011000110
+    010100101111
+    010000010101
+    011111111101
+    111000100011

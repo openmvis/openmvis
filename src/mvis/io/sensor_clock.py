@@ -46,13 +46,13 @@ def camera_record(rep: dict, topic=None) -> dict:
 
 def write_sidecar(path, records: dict) -> None:
     """Write {camera key: camera_record} to `path`."""
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump({"format": FORMAT, "cameras": records}, f)
 
 
 def read_sidecar(path, check_format: bool = False) -> dict:
     """The sidecar's dict; with `check_format`, ValueError if it is some other JSON."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         sc = json.load(f)
     if check_format and sc.get("format", "").split("/")[0] != FORMAT.split("/")[0]:
         raise ValueError(f"{path}: not a sensor-clock sidecar")

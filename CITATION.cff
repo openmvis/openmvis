@@ -6,7 +6,7 @@ authors:
   - family-names: Yang
     given-names: Yulin
     email: contact@openmvis.com
-version: 0.5.2
+version: 0.6.0
 doi: 10.5281/zenodo.24239182
 identifiers:
   - type: doi

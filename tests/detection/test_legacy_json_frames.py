@@ -53,10 +53,10 @@ def test_reads_what_detection_cache_wrote(tmp_path):
 
 def test_missing_bad_and_sparse_files(tmp_path):
     assert legacy_json_frames(tmp_path / "none.json") == {}
-    (tmp_path / "bad.json").write_text("{not json")
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
     assert legacy_json_frames(tmp_path / "bad.json") == {}
     (tmp_path / "sparse.json").write_text(json.dumps(
         {"cameras": {"1": {"frames": [{"camera_id": 1, "timestamp": 2.5,
-                                       "observations": [{"point_id": 3, "pixel": [1, 2]}]}]}}}))
+                                       "observations": [{"point_id": 3, "pixel": [1, 2]}]}]}}}), encoding="utf-8")
     f = legacy_json_frames(tmp_path / "sparse.json")[1][0]
     assert f.image_size == (0, 0) and f.observations[0].row == 0

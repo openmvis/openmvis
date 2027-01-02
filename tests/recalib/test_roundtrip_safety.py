@@ -36,7 +36,7 @@ output: {path: out/cam_imu.json}
 
 def test_euroc_config_is_sent_to_the_shipped_converter(tmp_path):
     cfg = tmp_path / "cam_imu_euroc.yaml"
-    cfg.write_text(EUROC_CONFIG)
+    cfg.write_text(EUROC_CONFIG, encoding="utf-8")
     with pytest.raises(ValueError) as e:
         run_roundtrip(str(cfg), out=str(tmp_path / "rt"))
     msg = str(e.value)

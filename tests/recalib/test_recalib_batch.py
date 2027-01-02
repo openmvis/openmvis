@@ -68,7 +68,7 @@ def _write_calib_yaml(path: str) -> None:
             }
         ],
     }
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(doc, f)
 
 
@@ -81,7 +81,7 @@ def _write_map_yaml(path: str) -> None:
             "/cam0/image_raw": "cam0",
         },
     }
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(doc, f)
 
 
@@ -117,7 +117,7 @@ def test_recalib_batch_smoke(tiny_bag, tmp_path):
         ],
         capture_output=True,
         text=True,
-        cwd=str(_REPO_ROOT),
+        cwd=str(_REPO_ROOT), encoding="utf-8", errors="replace",
     )
 
     # --- assertions --------------------------------------------------------
@@ -170,7 +170,7 @@ def test_recalib_batch_continue_on_error(tiny_bag, tmp_path):
         ],
         capture_output=True,
         text=True,
-        cwd=str(_REPO_ROOT),
+        cwd=str(_REPO_ROOT), encoding="utf-8", errors="replace",
     )
 
     assert result.returncode == 1, (

@@ -356,5 +356,5 @@ def shrink_rosbag(src: str | Path, dst: str | Path, *, window=None, margin: floa
     if codec != "raw":
         info[f"{codec}_{'level' if codec == 'png' else 'quality'}"] = \
             int(png_level if codec == "png" else jpeg_quality)
-    Path(f"{dst}.shrink.json").write_text(json.dumps(info, indent=2) + "\n")
+    Path(f"{dst}.shrink.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     return info

@@ -117,10 +117,10 @@ def test_write_cam_imu_report_plumbs_board(tmp_path):
     txt_p = tmp_path / "rep.txt"
     txt = write_cam_imu_report(_result_with_geometry(), html_path=str(html_p),
                                text_path=str(txt_p), board=Chessboard(7, 7, 0.10))
-    assert txt_p.read_text().startswith("=")
-    html = html_p.read_text()
+    assert txt_p.read_text(encoding="utf-8").startswith("=")
+    html = html_p.read_text(encoding="utf-8")
     assert 'id="sec-3d"' in html and set(view_specs(html)) == {"scene", "rig"}
-    side = json.loads((tmp_path / "rep_views.json").read_text())      # the public copy
+    side = json.loads((tmp_path / "rep_views.json").read_text(encoding="utf-8"))      # the public copy
     assert side["scene"]["v"] == 2 and side["rig"]["cams"]
 
 
@@ -242,8 +242,8 @@ def test_summary_uses_median_p95_not_rms():
 
 
 def test_config_and_result_files_folded_with_copy(tmp_path):
-    y = tmp_path / "run_calib.yaml"; y.write_text("cam0:\n  fx: 400.0\n")
-    j = tmp_path / "cam_imu.json"; j.write_text('{"ok": true}')
+    y = tmp_path / "run_calib.yaml"; y.write_text("cam0:\n  fx: 400.0\n", encoding="utf-8")
+    j = tmp_path / "cam_imu.json"; j.write_text('{"ok": true}', encoding="utf-8")
     html = cam_imu_html_report(_fake_result(), config="solve:\n  max_iterations: 40\n",
                                result_files=[str(y), str(j), str(tmp_path / "missing.yaml")])
     assert 'id="sec-results"' in html and "Result files" in html
@@ -265,14 +265,14 @@ def test_brand_is_openmvis():
 def test_result_file_over_cap_shows_head_only(tmp_path):
     from mvis.analysis.report_shell import result_files_html
     big = tmp_path / "x_full.yaml"
-    big.write_text("".join(f"line{i}: {i}\n" for i in range(5000)))
+    big.write_text("".join(f"line{i}: {i}\n" for i in range(5000)), encoding="utf-8")
     html = result_files_html([str(big)], max_bytes=1024)
     assert "of 5,000 lines shown" in html
     assert "line0: 0" in html and "line4999" not in html
 
 
 def test_result_files_and_config_close_the_report(tmp_path):
-    y = tmp_path / "c_calib.yaml"; y.write_text("a: 1\n")
+    y = tmp_path / "c_calib.yaml"; y.write_text("a: 1\n", encoding="utf-8")
     html = cam_imu_html_report(_result_with_geometry(), config="a: 1\n",
                                result_files=[str(y)])
     assert html.index('id="sec-3d"') < html.index('id="sec-results"') < html.index('id="sec-config"')

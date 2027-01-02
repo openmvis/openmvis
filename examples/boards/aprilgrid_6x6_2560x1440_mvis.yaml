@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# AprilGrid 6 x 6 tags (t36h11, Kalibr layout), tag 43.47 mm, spacing 0.3
+# For aprilgrid_6x6_2560x1440.png shown at 100 % full screen (no OS scaling) on a 2560x1440 monitor with a 0.2716875 mm pixel pitch.
+# Ruler check: 352.1 mm across, 352.1 mm down (outer edges of the pattern, across and down (corner squares included)).
+# If yours differ: mvis board check aprilgrid_6x6_2560x1440_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# Kalibr's AprilGrid: tag 0 at the bottom left, tag_spacing = gap / tag size.
+board:
+  board_type: apriltag
+  rows: 6
+  cols: 6
+  tag_size: 0.04347
+  tag_spacing: 0.3
+  tag_family: t36h11

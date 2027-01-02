@@ -98,5 +98,5 @@ def load_yaml_safe(stream):
 
 def load_yaml_file_safe(path):
     """The parsed YAML file at ``path`` through `NumpySafeLoader`."""
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return load_yaml_safe(f)

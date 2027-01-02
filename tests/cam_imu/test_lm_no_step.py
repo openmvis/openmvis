@@ -120,6 +120,6 @@ def test_verdict_reports_the_no_step(tmp_path, failed, status):
     d = dict(ok=not failed, reproj_rms_px=0.3, cams=[], imus=[], diagnostics=dict(
         iterations=0, max_iterations=40, lm_no_step=dict(failed=failed, reason="r", err=1.0)))
     p = tmp_path / "cam_imu.json"
-    p.write_text(json.dumps(d))
+    p.write_text(json.dumps(d), encoding="utf-8")
     row = next(c for c in assess(str(p)).checks if c.id == "solve.lm_step")
     assert row.status.upper() == status

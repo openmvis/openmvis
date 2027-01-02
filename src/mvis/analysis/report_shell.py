@@ -1135,7 +1135,7 @@ def result_files_html(paths, max_bytes: int = 256 * 1024) -> str:
     parts = []
     for path in paths or []:
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 text = f.read()
         except (OSError, UnicodeDecodeError):
             continue

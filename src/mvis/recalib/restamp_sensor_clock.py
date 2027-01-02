@@ -262,10 +262,10 @@ def restamp_bag(in_bag: str, out_bag: str, maps: dict, topics_by_cam: dict,
     prov_path = out_bag + ".sensor_clock_provenance.yaml"
     try:
         import yaml
-        with open(prov_path, "w") as f:
+        with open(prov_path, "w", encoding="utf-8") as f:
             yaml.safe_dump(prov, f, sort_keys=False)
     except Exception:                                      # pragma: no cover
-        with open(prov_path.replace(".yaml", ".json"), "w") as f:
+        with open(prov_path.replace(".yaml", ".json"), "w", encoding="utf-8") as f:
             json.dump(prov, f, indent=1)
     prov["provenance"] = prov_path
     log.info("restamp: %s -> %s in %.0f s; %s", in_bag, out_bag, prov["seconds"], stats)

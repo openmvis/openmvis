@@ -127,7 +127,7 @@ class TestOutputWriter:
         path = str(tmp_path / "result.yaml")
         OutputWriter.write_yaml(result, path)
 
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
 
         assert data["cameras"][0]["intrinsics"]["fx"] == 500.0
@@ -138,7 +138,7 @@ class TestOutputWriter:
         path = str(tmp_path / "result.json")
         OutputWriter.write_json(result, path)
 
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
 
         assert data["cameras"][0]["intrinsics"]["fx"] == 500.0

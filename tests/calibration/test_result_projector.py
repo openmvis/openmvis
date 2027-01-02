@@ -208,13 +208,13 @@ def test_regenerate_rebuilds_the_refined_board_from_stored_heights(tmp_path):
     board = _board()
     h = _heights(board)
     y = tmp_path / "run.yaml"
-    y.write_text(yaml.safe_dump({"board_shape": {"heights_m": [float(v) for v in h]}}))
+    y.write_text(yaml.safe_dump({"board_shape": {"heights_m": [float(v) for v in h]}}), encoding="utf-8")
     result, _, _ = _setup(refined=False)
     assert _apply_stored_board_shape(result, y, board)
     want = board.all_points_3d()
     want[:, 2] += h
     np.testing.assert_array_equal(result.board_points_refined, want)
-    y.write_text(yaml.safe_dump({"cameras": []}))
+    y.write_text(yaml.safe_dump({"cameras": []}), encoding="utf-8")
     result, _, _ = _setup(refined=False)
     assert not _apply_stored_board_shape(result, y, board)
     assert result.board_points_refined is None

@@ -210,7 +210,7 @@ def run_subset(gt_path, cfg_path, out_path, *, n_imus, seed=0, sigma_px=1.0, aux
                reproj_rms_px=float(res.diagnostics["reproj_rms_px"]),
                rows=rows, n_fail=sum(1 for r in rows if not r["pass_"]))
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     return gt, out
 

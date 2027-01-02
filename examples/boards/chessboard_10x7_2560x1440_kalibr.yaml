@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+target_type: 'checkerboard'
+targetCols: 9
+targetRows: 6
+rowSpacingMeters: 0.04347
+colSpacingMeters: 0.04347

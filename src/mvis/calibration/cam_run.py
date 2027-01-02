@@ -446,7 +446,7 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
     Path(output_base).mkdir(parents=True, exist_ok=True)
     if mark_output:     # never claim the working / home directory
         (Path(output_base) / OUTPUT_MARKER).write_text(
-            "run folder written by mvis.calibration.cam_run; cleared on the next run\n")
+            "run folder written by mvis.calibration.cam_run; cleared on the next run\n", encoding="utf-8")
 
     # Resolve reference camera early (needed for detection diversity filter)
     ref_cam = config.reference_camera if config.reference_camera in camera_ids \
@@ -626,7 +626,7 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
                     export_calib_yaml, normalise_calib_yaml_pair)
                 _view_path = str(mvisdb_path) + f".export_check_{_rid}.yaml"
                 export_calib_yaml(_mgr, mvisdb_path, _rid, _view_path)
-                with open(calib_yaml_path) as _f1, open(_view_path) as _f2:
+                with open(calib_yaml_path, encoding="utf-8") as _f1, open(_view_path, encoding="utf-8") as _f2:
                     _a, _b = _yaml.safe_load(_f1), _yaml.safe_load(_f2)
                 normalise_calib_yaml_pair(_a, _b)
                 assert _a == _b, "I5 export view != writer calib YAML"
@@ -642,7 +642,7 @@ def run_cam(config_path, output=None, *, no_rs=False, no_td=False, rerun_outlier
             logger.warning(f"mvisdb estimate attach skipped: {e}")
 
     report = print_report(result)
-    with open(f"{out_dir}/{run_id}.log", "w") as f:
+    with open(f"{out_dir}/{run_id}.log", "w", encoding="utf-8") as f:
         f.write(f"Run: {run_id}\n")
         f.write(f"Reference camera: {ref_cam} ({cam_names[ref_cam]})\n")
         f.write(f"Corner subsample: {corner_mode}, target_hz={per_cam_hz}\n")

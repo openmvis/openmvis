@@ -99,7 +99,7 @@ def build_cam(src_dir: Path, out_dir: Path, rotate: str | None = None) -> int:
         import cv2
         rot = {"cw": cv2.ROTATE_90_CLOCKWISE, "ccw": cv2.ROTATE_90_COUNTERCLOCKWISE,
                "180": cv2.ROTATE_180}[rotate]
-    with open(out_dir / "data.csv", "w") as f:
+    with open(out_dir / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],filename\n")
         for p in frames:
             if rotate:                     # materialize rotated grayscale PNGs
@@ -128,7 +128,7 @@ def _relink(link: Path, target: Path) -> None:
 def source_hz(full_dir: Path) -> tuple[list[tuple[int, str]], float]:
     """(sorted data.csv rows, mean frame rate) of an already-built cam dir."""
     rows = []
-    with open(full_dir / "data.csv") as f:
+    with open(full_dir / "data.csv", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line and not line.startswith("#"):
@@ -149,7 +149,7 @@ def build_cam_decimated(full_dir: Path, out_dir: Path, cam_hz: float) -> int:
     _relink(out_dir / "data", (full_dir / "data").resolve())
     step = max(1, round(src_hz / cam_hz)) if cam_hz > 0 else 1
     kept = rows[::step]
-    with open(out_dir / "data.csv", "w") as f:
+    with open(out_dir / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],filename\n")
         for ts, name in kept:
             f.write(f"{ts},{name}\n")
@@ -158,9 +158,9 @@ def build_cam_decimated(full_dir: Path, out_dir: Path, cam_hz: float) -> int:
 
 def build_imu(src_csv: Path, out_dir: Path) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
-    with open(src_csv) as f:
+    with open(src_csv, encoding="utf-8") as f:
         rows = list(csv.reader(f))
-    with open(out_dir / "data.csv", "w") as f:
+    with open(out_dir / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],w_x [rad s^-1],w_y,w_z,a_x [m s^-2],a_y,a_z\n")
         for r in rows[1:]:            # rows[0] is the looperrobotics header
             if r:

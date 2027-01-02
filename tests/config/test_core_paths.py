@@ -36,7 +36,8 @@ def test_env_is_used_as_written(monkeypatch):
 
 def test_config_expansion_uses_the_same_default(monkeypatch):
     monkeypatch.delenv("MVIS_DATASETS", raising=False)
-    assert expand_path_vars("${MVIS_DATASETS}/x") == os.path.join(paths.datasets_root(), "x")
+    assert os.path.normpath(expand_path_vars("${MVIS_DATASETS}/x")) == os.path.normpath(
+        os.path.join(paths.datasets_root(), "x"))
     assert expand_path_vars("a:${MVIS_DATASETS}") == "a:~/Datasets"   # only a leading ~ expands
 
 

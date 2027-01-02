@@ -947,7 +947,7 @@ def generate_html_report(
         cfg_path = ci.get("config_path")
         if cfg_path and os.path.isfile(str(cfg_path)):
             try:
-                with open(cfg_path) as f:
+                with open(cfg_path, encoding="utf-8") as f:
                     sections.append(config_fold(f.read()))
             except (OSError, UnicodeDecodeError):
                 pass
@@ -1035,7 +1035,7 @@ def generate_html_report(
     # ========== ASSEMBLE HTML ==========
     html = render_page(_cam_only_title(title, result, calibration_info), toc_entries, sections, style)
 
-    with open(output_path, "w") as f:
+    with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)
 
     logger.info(f"HTML report saved to {output_path}")

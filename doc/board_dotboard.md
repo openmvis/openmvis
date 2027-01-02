@@ -4,6 +4,9 @@ A dot board is OpenCV's asymmetric circles grid (`board_type: dotboard`): dark d
 light background, every second row shifted by one spacing. The calibration points are the
 dot centres, one point per id.
 
+`mvis board make dotboard` draws one for a screen or for print, and ready-made ones (also with dots twice as
+big) are in [examples/boards](../examples/boards/README.md); see [board_generator.md](board_generator.md).
+
 ```yaml
 board:
   board_type: dotboard

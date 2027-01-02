@@ -56,11 +56,11 @@ def mav0(tmp_path_factory):
             t = 1_000_000_000 + k * 100_000_000
             cv2.imwrite(str(d / f"{t}.png"), img)
             rows.append(f"{t},{t}.png\n")
-        (root / f"cam{cid}" / "data.csv").write_text("#timestamp [ns],filename\n" + "".join(rows))
+        (root / f"cam{cid}" / "data.csv").write_text("#timestamp [ns],filename\n" + "".join(rows), encoding="utf-8")
     imu = root / "imu0"
     imu.mkdir()
     lines = [f"{1_000_000_000 + k * 5_000_000},0,0,0,0,0,9.81\n" for k in range(80)]
-    (imu / "data.csv").write_text("#t,wx,wy,wz,ax,ay,az\n" + "".join(lines))
+    (imu / "data.csv").write_text("#t,wx,wy,wz,ax,ay,az\n" + "".join(lines), encoding="utf-8")
     return str(root)
 
 
@@ -73,10 +73,14 @@ def _load(mav0, board, **kw):
     return L.load_euroc(mav0, ["cam0", "cam1"], ["imu0"], board, **kw)[0]
 
 
-def test_resolve_workers():
-    from mvis.io.detect_pool import physical_cores, resolve_workers
-    assert resolve_workers(AprilTagBoard(**BOARD)) == 0                      # main's default
-    assert resolve_workers(AprilTagBoard(**BOARD, workers=3)) == 3
+def test_resolve_workers(monkeypatch):
+    from mvis.io.detect_pool import WORKERS_ENV, physical_cores, resolve_workers
+    assert resolve_workers(AprilTagBoard(**BOARD)) == 0                      # the suite's env: 0
+    monkeypatch.delenv(WORKERS_ENV)
+    assert 1 <= resolve_workers(AprilTagBoard(**BOARD)) <= physical_cores()  # unset: auto
+    monkeypatch.setenv(WORKERS_ENV, "2")
+    assert resolve_workers(AprilTagBoard(**BOARD)) == 2                      # a runner's share
+    assert resolve_workers(AprilTagBoard(**BOARD, workers=3)) == 3           # the config wins
     assert 1 <= resolve_workers(AprilTagBoard(**BOARD, workers="auto")) <= physical_cores()
     with pytest.raises(ValueError):
         resolve_workers(AprilTagBoard(**BOARD, workers="many"))
@@ -91,7 +95,7 @@ def test_pool_equals_serial_edge_off(mav0, tmp_path):
     for cid in (0, 1):                                       # same thumbnails and index
         da, db = f"{a}.thumbs/cam{cid}", f"{b}.thumbs/cam{cid}"
         assert sorted(os.listdir(da)) == sorted(os.listdir(db))
-        assert open(f"{da}/index.csv").read() == open(f"{db}/index.csv").read()
+        assert open(f"{da}/index.csv", encoding="utf-8").read() == open(f"{db}/index.csv", encoding="utf-8").read()
     again = _load(mav0, AprilTagBoard(**BOARD, workers=2), cache_dir=str(tmp_path / "b"))
     assert _frames(again) == _frames(serial)                 # cache hit
 
@@ -99,7 +103,7 @@ def test_pool_equals_serial_edge_off(mav0, tmp_path):
 def test_pool_equals_serial_edge_on(mav0, tmp_path):
     blk = edge_block(W, H, runtime={"map_cache_dir": str(tmp_path / "maps")})
     serial = _load(mav0, AprilTagBoard(**BOARD, edge_views=blk, workers=0))
-    pool_board = AprilTagBoard(**BOARD, edge_views=blk)                       # workers: auto
+    pool_board = AprilTagBoard(**BOARD, edge_views=blk, workers="auto")
     pooled = _load(mav0, pool_board, cache_dir=str(tmp_path / "c"))
     plain = _load(mav0, AprilTagBoard(**BOARD))
     assert _frames(serial) == _frames(pooled)
@@ -170,8 +174,8 @@ def test_camera_only_pipeline_pool_equals_serial(mav0, tmp_path):
     b = _run_pipeline(AprilTagBoard(**BOARD, workers=2), mav0, tmp_path, "pool")
     assert a == b and sum(map(len, a.values())) >= 4
     for cid in (0, 1):
-        ia = (tmp_path / "serial" / "thumbs" / f"cam{cid}" / "index.csv").read_text()
-        ib = (tmp_path / "pool" / "thumbs" / f"cam{cid}" / "index.csv").read_text()
+        ia = (tmp_path / "serial" / "thumbs" / f"cam{cid}" / "index.csv").read_text(encoding="utf-8")
+        ib = (tmp_path / "pool" / "thumbs" / f"cam{cid}" / "index.csv").read_text(encoding="utf-8")
         assert ia == ib
 
 
@@ -253,7 +257,7 @@ def test_edge_probe_empty_camera_message(mav0, tmp_path):
     import shutil
     empty = tmp_path / "mav0"
     shutil.copytree(mav0, empty)
-    (empty / "cam1" / "data.csv").write_text("#timestamp [ns],filename\n")
+    (empty / "cam1" / "data.csv").write_text("#timestamp [ns],filename\n", encoding="utf-8")
     blk = edge_block(W, H, runtime={"map_cache_dir": str(tmp_path / "maps")})
     with pytest.raises(ValueError, match="no frames in cam1"):
         _load(str(empty), AprilTagBoard(**BOARD, edge_views=blk, workers=2),
@@ -294,3 +298,35 @@ def test_camera_only_edge_pass_models(mav0, tmp_path):
     DetectionPipeline(explicit, edge_models={0: None})._prepare_edge_views(_Loader(cams))
     assert set(explicit.edge_views.cams) == {0}
     assert not explicit.edge_views.camera(0).choose.board_fit
+
+
+def test_pool_equals_serial_other_boards(tmp_path):
+    """The pool detects any board with a fixed geometry, with the serial detections."""
+    from mvis.boards import render_png as RP
+    from mvis.detection.chessboard import Chessboard
+    from mvis.detection.dot_board import DotBoard
+    from tests.detection.fisheye_edge.test_all_boards import _scene
+    for name, (tex, _), board_kw in (
+            ("chess", RP.render_chessboard(10, 7, 480, 360, square_px=40), lambda m: Chessboard(6, 9, 40 * m)),
+            ("dots", RP.render_dotboard(5, 7, 600, 440, spacing_px=50, dot_px=26, marks=False),
+             lambda m: DotBoard(7, 5, 50 * m, 26 * m))):
+        root = tmp_path / name / "mav0"
+        for cid, shots in {0: [(20, 0, 10), (35, 90, 20)], 1: [(30, 200, 15), (10, 45, 0)]}.items():
+            d = root / f"cam{cid}" / "data"
+            d.mkdir(parents=True)
+            rows = []
+            for k, sc in enumerate(shots):
+                t = 1_000_000_000 + k * 100_000_000
+                cv2.imwrite(str(d / f"{t}.png"), _scene(tex, *sc, 0.45)[0])
+                rows.append(f"{t},{t}.png\n")
+            (root / f"cam{cid}" / "data.csv").write_text("#timestamp [ns],filename\n" + "".join(rows), encoding="utf-8")
+        (root / "imu0").mkdir()
+        (root / "imu0" / "data.csv").write_text(
+            "#t,wx,wy,wz,ax,ay,az\n" + "".join(f"{1_000_000_000 + k * 5_000_000},0,0,0,0,0,9.81\n" for k in range(60)), encoding="utf-8")
+        m = 0.40 / tex.shape[1]
+        serial = _load(str(root), board_kw(m), cache_dir=str(tmp_path / name / "s"))
+        pb = board_kw(m)
+        pb._init_edge_views(None, workers=2)
+        pooled = _load(str(root), pb, cache_dir=str(tmp_path / name / "p"))
+        assert _frames(serial) == _frames(pooled), name
+        assert sum(len(f[2]) > 0 for c in _frames(serial) for f in c) >= 3, name

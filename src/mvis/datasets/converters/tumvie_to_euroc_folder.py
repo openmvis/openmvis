@@ -36,7 +36,7 @@ def _convert_camera(source: Path, destination: Path, timestamps_file: str) -> in
     assert len(images) == len(timestamps_us), \
         f"{source}: {len(images)} images vs {len(timestamps_us)} timestamps"
     (destination / "data").mkdir(parents=True, exist_ok=True)
-    with open(destination / "data.csv", "w", newline="") as f:
+    with open(destination / "data.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["#timestamp [ns]", "filename"])
         for image, timestamp_us in zip(images, timestamps_us):
@@ -52,7 +52,7 @@ def _convert_camera(source: Path, destination: Path, timestamps_file: str) -> in
 def _convert_imu(source: Path, destination: Path) -> int:
     data = np.atleast_2d(np.loadtxt(source / "imu_data.txt"))  # t_us gx gy gz ax ay az temp
     destination.mkdir(parents=True, exist_ok=True)
-    with open(destination / "data.csv", "w", newline="") as f:
+    with open(destination / "data.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["#timestamp [ns]",
                          "w_x", "w_y", "w_z", "a_x", "a_y", "a_z"])

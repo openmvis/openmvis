@@ -212,7 +212,7 @@ def test_read_imu_only_euroc_topic_style_name(tmp_path):
     for i in range(10):
         ns = 1_000_000_000 + i * 5_000_000        # 200 Hz
         rows.append(f"{ns},0.1,0.0,0.0,0.0,0.0,9.81")
-    (mav0 / "imu0" / "data.csv").write_text("\n".join(rows) + "\n")
+    (mav0 / "imu0" / "data.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
     streams = read_imu_only(str(mav0), ["/imu0"], fmt="euroc")   # topic-style "/imu0"
     assert len(streams) == 1

@@ -46,3 +46,31 @@ path = ["data/sim_examples/twin_rs/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Yulin Yang <contact@openmvis.com>"
 SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["src/mvis/boards/data/codes/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Yulin Yang <contact@openmvis.com>"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Calibu seed boards and presets dumped from Calibu's C++ (MakePattern, LoadGridFromPreset), test golden data
+[[annotations]]
+path = ["tests/boards/data/calibu_golden.json"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2013 George Washington University, Steven Lovegrove, Gabe Sibley (Calibu, https://github.com/arpg/Calibu)"
+SPDX-License-Identifier = "Apache-2.0"
+
+# board images, screen and print (board-layer D18, user 2026-12-27): CC BY 4.0
+[[annotations]]
+path = ["examples/boards/*.png", "examples/boards/*.pdf"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Yulin Yang <contact@openmvis.com>"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Calibu-written print files (TargetGridDot::SaveEPS/SaveSVG, RandomGrid::SaveEPS, Ghostscript PDF of one EPS) and
+# Calibu's own calibu-target.pdf, as reader fixtures; shipped with credit (board-layer D7)
+[[annotations]]
+path = ["tests/boards/data/calibu/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2013 George Washington University, Steven Lovegrove, Gabe Sibley (Calibu, https://github.com/arpg/Calibu)"
+SPDX-License-Identifier = "Apache-2.0"

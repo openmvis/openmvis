@@ -90,7 +90,7 @@ def test_catalog_sources_use_https():
     import json
     from pathlib import Path
     import mvis.datasets as ds
-    raw = json.loads((Path(ds.__file__).parent / "dataset_catalog.json").read_text())
+    raw = json.loads((Path(ds.__file__).parent / "dataset_catalog.json").read_text(encoding="utf-8"))
     for d in raw["datasets"]:
         for s in d["sources"]:
             assert s["url"] is None or s["url"].startswith("https://"), (d["key"], s["url"])

@@ -261,7 +261,7 @@ _HUB_BOARD = """board:
 
 def _cam_imu_yaml(tmp_path, board=_HUB_BOARD, extra=""):
     p = tmp_path / "cam_imu.yaml"
-    p.write_text("mode: cam-imu\n" + board + extra)
+    p.write_text("mode: cam-imu\n" + board + extra, encoding="utf-8")
     return str(p)
 
 
@@ -297,7 +297,7 @@ def test_corner_subsample_is_all_for_charuco(tmp_path, caplog):
     assert ci.solve.corner_subsample == "all"
     assert "no meaning on a ChArUco board" in caplog.text
     p = tmp_path / "cam.yaml"
-    p.write_text(_HUB_BOARD + "input:\n  cameras: []\n")
+    p.write_text(_HUB_BOARD + "input:\n  cameras: []\n", encoding="utf-8")
     assert parse_cam_run_config(str(p)).corner_subsample == "all"   # default two_anti
 
 
@@ -348,7 +348,7 @@ def test_calibrates_a_camera_from_rendered_views(caplog):
 def test_doctor_fails_charuco_on_opencv_without_charuco_detector(tmp_path, monkeypatch):
     from mvis.doctor import check_config as cc
     cfg = tmp_path / "c.yaml"
-    cfg.write_text("board: {board_type: charuco}\n")
+    cfg.write_text("board: {board_type: charuco}\n", encoding="utf-8")
     assert {"aruco", "charuco"} <= cc.config_needs(str(cfg))
     ok = {f.id: f.status for f in cc._check_cv2(True, True)}
     assert ok["env.cv2_charuco"] == "pass"

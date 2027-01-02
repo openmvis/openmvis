@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Looper Insight 9 on the 12 x 7 coded dot board shown on a screen: your own recording as a EuRoC folder under
+# data/coded_dotboard_01/mav0; see README.md in this folder. Needs MVIS 0.6.0 or newer.
+mode: cam-imu
+input:
+  format: euroc
+  path: data/coded_dotboard_01/mav0
+  cam_topics:
+  - cam0
+  - cam1
+  - cam2
+  imu_topics:
+  - imu0
+  window_mode: manual
+  t0: 0.0
+  window: 0.0
+board:                           # examples/boards/coded_dotboard_12x7_2560x1440_mvis.yaml; check yours with a ruler
+  board_type: coded_dotboard
+  rows: 7
+  cols: 12
+  square_size: 0.0556959
+  dot_diameter: 0.0369495
+  dot_diameter_small: 0.0228218
+  code: |-
+    101110001001
+    000110011000
+    000011000110
+    010100101111
+    010000010101
+    011111111101
+    111000100011
+camera_input:
+  path: out/coded-dotboard-01/camera_input.yaml
+  free_intrinsics: true
+  estimate_readout: false
+  cameras:
+  - {}
+  - {}
+  - estimate_readout: true
+    rolling_mode: 0
+solve:
+  state_hz: 30.0
+  max_iterations: 40
+  imu_intrinsics: dw_da
+  imu_intrinsics_model: calyx
+  corner_subsample: all
+  estimate_t_ga: true
+  sigma_t_ga: 0.01
+  sigma_g: 0.000197921
+  sigma_bg: 4.25541e-06
+  sigma_a: 0.00150025
+  sigma_ba: 5.29772e-05
+  init_kwargs:
+    keyframe_hz: 2.0
+    scale_rel_tol: 0.3
+output:
+  path: out/coded-dotboard-01/cam_imu.json
+estimate:
+  board_points: true

@@ -92,6 +92,7 @@ where = ["src"]
                      "data/examples/*/*.md"]
 "mvis.datasets" = ["dataset_catalog.json"]
 "mvis.analysis.views" = ["assets/*.js", "assets/*.css"]
+"mvis.boards" = ["data/codes/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

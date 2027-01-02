@@ -33,7 +33,17 @@ config, so the detections are the ones either would have made.
 
 Used only when a cache directory is configured (camera-only ``input.cache_dir``,
 cam-IMU ``input.cache_dir``); files live in ``<cache_dir>/streams/``.
-ROS1 bags only for now.
+ROS1 bags (source = the bag, topic = the image topic) and EuRoC folders (source = the
+camera folder ``mav0/camN``, topic = ``EUROC_TOPIC``): a detection belongs to the frames
+and the board, whatever holds the frames.
+
+Edge views (``detection.fisheye_edge``): a board with edge views on carries the resolved
+per-camera edge config in its fingerprint, and that config holds the lens model the rim
+views were rendered from. A camera-only run renders them from its plain-pass model, the
+cam-IMU run after it from the camera-only result, so their fingerprints differ. The
+corners are fisheye pixels either way, so a reader with edge views on also takes an entry
+that differs from it in the edge config only (``get``: ``any_edge``), nearest in time
+first; it never takes a plain entry, and a plain reader never takes an edge entry.
 """
 from __future__ import annotations
 
@@ -49,7 +59,11 @@ from mvis.io.capture_key import board_fingerprint, capture_key
 
 logger = logging.getLogger("mvis.io.stream_store")
 
-__all__ = ["StreamDetectionStore", "STREAM_DIR"]
+__all__ = ["StreamDetectionStore", "STREAM_DIR", "EUROC_TOPIC"]
+
+#: The stream name of an EuRoC camera folder (one stream per folder).
+EUROC_TOPIC = "euroc"
+EDGE_KEY = "_edge_sig"            # the board attribute that carries the edge config
 
 #: Sub-directory of a cache dir that holds the per-stream files.
 STREAM_DIR = "streams"
@@ -81,21 +95,54 @@ class StreamDetectionStore:
         from mvis.io.detection_pipeline import _make_cache
         return _make_cache(str(base))
 
+    def _other_edge_entry(self, key, base, fp, lo, hi):
+        """(base, fingerprint) of the newest valid entry of the same stream whose board
+        differs from `fp` in the edge config only and that spans [lo, hi], or None."""
+        # a filter-only entry (fit_filter true, no rim views) is its own kind: never borrowed
+        # a run that drops by board fit never takes one that does not (fisheye_edge.config NO_DROP)
+        keep = lambda f: str(f.get(EDGE_KEY)).startswith("keep-")
+        if EDGE_KEY not in fp:
+            return None
+        want = {k: v for k, v in fp.items() if k != EDGE_KEY}
+        stem = base.name.rsplit("__", 1)[0]
+        found = []
+        for mp in self._dir.glob(f"{stem}__*.json"):
+            try:
+                meta = json.loads(mp.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            ofp = meta.get("board")
+            if (not isinstance(ofp, dict) or EDGE_KEY not in ofp or keep(ofp) != keep(fp) or meta.get("version") != _META_VERSION
+                    or meta.get("key") != key
+                    or {k: v for k, v in ofp.items() if k != EDGE_KEY} != want
+                    or not (_lo(meta) <= lo and _hi(meta) >= hi)):
+                continue
+            found.append((mp.stat().st_mtime, mp.with_suffix(""), ofp))
+        return max(found, key=lambda f: f[0])[1:] if found else None
+
     # ── read ───────────────────────────────────────────────────────────
     def get(self, source, topic, board, *, camera_id: int = 0,
-            lo: float = -math.inf, hi: float = math.inf, min_obs: int = 1):
+            lo: float = -math.inf, hi: float = math.inf, min_obs: int = 1,
+            any_edge: bool = True):
         """Frames of ``topic`` with ``lo <= t <= hi`` and ``>= min_obs`` corners,
         as ``FrameObservations`` for ``camera_id``; ``None`` if the store has no
-        valid entry covering ``[lo, hi]`` (then the caller detects)."""
+        valid entry covering ``[lo, hi]`` (then the caller detects). ``any_edge``:
+        a board with edge views on also takes another run's edge-view entry of this
+        stream (see the module doc)."""
         key, fp, base, meta_path = self._paths(source, topic, board)
         try:
-            meta = json.loads(meta_path.read_text())
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return None
-        if meta.get("version") != _META_VERSION or meta.get("key") != key:
-            return None
-        if not (_lo(meta) <= lo and _hi(meta) >= hi):
-            return None
+            meta = None
+        if (meta is None or meta.get("version") != _META_VERSION or meta.get("key") != key
+                or not (_lo(meta) <= lo and _hi(meta) >= hi)):
+            other = self._other_edge_entry(key, base, fp, lo, hi) if any_edge else None
+            if other is None:
+                return None
+            base, fp = other
+            meta = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
+            logger.info(f"  stream store: {topic}: edge-view detections of another run "
+                        f"({base.name}; rim views from its lens model)")
         cache = self._cache(base)
         if not cache.is_valid(key, fp):
             return None
@@ -127,7 +174,7 @@ class StreamDetectionStore:
     def _covers(self, key, fp, base, meta_path, lo, hi) -> bool:
         """True if a valid stored entry spans ``[lo, hi]``."""
         try:
-            meta = json.loads(meta_path.read_text())
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
         if meta.get("version") != _META_VERSION or meta.get("key") != key:
@@ -162,8 +209,9 @@ class StreamDetectionStore:
             self._cache(base).save({0: kept}, key, fp, {}, sizes)
             meta_path.write_text(json.dumps({
                 "version": _META_VERSION, "key": key, "topic": str(topic),
+                "board": json.loads(json.dumps(fp, sort_keys=True, default=str)),
                 "lo": _enc(lo), "hi": _enc(hi), "frames_read": int(frames_read),
-                "frames_stored": len(kept)}, indent=1))
+                "frames_stored": len(kept)}, indent=1), encoding="utf-8")
         except Exception as e:                       # a cache must never fail a run
             logger.warning(f"stream store: could not save {topic} ({e})")
             return

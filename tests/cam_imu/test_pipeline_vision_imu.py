@@ -264,7 +264,7 @@ def test_config_switch_parses_from_solve_yaml(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("input: {format: euroc, path: x}\n"
                  "board: {board_type: apriltag, rows: 6, cols: 6, tag_size: 0.03, tag_spacing: 0.3}\n"
-                 "camera_input: {path: y}\nsolve: {vision_imu_t_ga: false}\noutput: {path: z.json}\n")
+                 "camera_input: {path: y}\nsolve: {vision_imu_t_ga: false}\noutput: {path: z.json}\n", encoding="utf-8")
     assert CamImuRunConfig.from_yaml(str(p)).solve.vision_imu_t_ga is False
     assert CamImuCalibConfig().vision_imu_t_ga is True
 

@@ -81,7 +81,7 @@ def _header(timestamp_ns: int, frame_id: str):
 
 
 def _csv_rows(path: Path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for row in csv.reader(f):
             if row and not row[0].startswith("#"):
                 yield row

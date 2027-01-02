@@ -19,6 +19,8 @@
 
 Rules (the L2 Pro reference detector's, generalised to angle units):
 * a view candidate is *confirmed* when a second view agrees within `confirm_px` (fisheye px),
+  when its view found the whole board and the native pass missed the point (a 4th tuple item
+  True: the detector checked the grid),
   or when it lies within `centre_deg` of its view axis (or `centre_px` of the view centre
   when that absolute override is set), where the view is least stretched;
 * beyond `edge_deg` off-axis a confirmed view candidate replaces the native corners;
@@ -57,7 +59,7 @@ class ChooseCfg:
 
 
 def choose(native: dict, cands: dict, theta_deg, cfg: ChooseCfg) -> tuple[dict, dict]:
-    """native {tag: (4,2)}, cands {tag: [(fisheye corners (4,2), dist_px, angle_deg), ...]},
+    """native {tag: (4,2)}, cands {tag: [(fisheye corners (4,2), dist_px, angle_deg[, whole]), ...]},
     theta_deg((N,2) pixels) -> (N,) deg. Returns (tags, stats)."""
     out = dict(native)
     stats = {"added": 0, "replaced": 0, "unconfirmed": 0, "dropped": 0}
@@ -70,8 +72,11 @@ def choose(native: dict, cands: dict, theta_deg, cfg: ChooseCfg) -> tuple[dict, 
     confirmed: set[int] = set()
     for tag, cs in cands.items():
         cs = sorted(cs, key=lambda c: c[2])
-        best, dist, ang = cs[0]
-        agree = any(np.abs(best - o[0]).max() <= cfg.confirm_px for o in cs[1:])
+        best, dist, ang = cs[0][:3]
+        # a whole-board view confirms only points the native pass missed: replacing a native
+        # point still takes a second view or the view centre
+        whole = len(cs[0]) > 3 and cs[0][3] and tag not in native
+        agree = whole or any(np.abs(best - o[0]).max() <= cfg.confirm_px for o in cs[1:])
         near = dist <= cfg.centre_px if cfg.centre_px is not None else ang <= cfg.centre_deg
         if not (agree or near):
             stats["unconfirmed"] += 1
@@ -104,24 +109,27 @@ def _tangent(rays: np.ndarray):
 def _fit_residual(tag: int, quads: list, anchors: dict, board, reach: float,
                   robust: bool = True):
     """Worst-corner distance [fisheye px] of each quad of `tag` from where its neighbours
-    put the tag, or None when fewer than three neighbours can say.
+    put the tag, or None when fewer than three neighbours (six single points) can say.
 
-    `quads` and the `anchors` values are (corners px (4,2), rays (4,3)); `board` is
-    (corner xy / pitch (tags,4,2), tag centres / pitch (tags,2)). The neighbours are the
+    `quads` and the `anchors` values are (points px (k,2), rays (k,3)) with k = 4 for an
+    AprilGrid tag or 1 for a single point; `board` is (point xy / pitch (groups,k,2), group
+    centres / pitch (groups,2)). The neighbours are the
     anchor tags within `reach` tag pitches on the board. Their rays, on the plane tangent
     to their mean ray, give a homography from board coordinates (least median of squares
     when `robust`, else least squares); the tag's own board corners go through it. Over a
     few tags the board is a plane seen by a pinhole whatever the lens model, and a smooth
     model error, a rolling shutter or a bent board change that only a little. The distance
-    is turned into pixels with the quad's own size, so no projection is needed."""
+    is turned into pixels with the quad's own size (a single point: its neighbours' spacing),
+    so no projection is needed."""
     import cv2
     bxy, ctr = board
     nb = np.fromiter(anchors, int, len(anchors))
     nb = nb[(nb != tag) & (np.abs(ctr[nb] - ctr[tag]).max(1) <= reach + 1e-9)]
-    if len(nb) < 3:
+    k = len(bxy[tag])
+    if len(nb) < (3 if k > 1 else 6):        # single points: enough for a robust homography
         return None
     rays = np.concatenate([anchors[t][1] for t in nb] + [q[1] for q in quads])
-    n = 4 * len(nb)
+    n = k * len(nb)
     q = rays @ _tangent(rays[:n]).T
     if (q[:, 2] < 0.2).any():
         return None
@@ -131,12 +139,27 @@ def _fit_residual(tag: int, quads: list, anchors: dict, board, reach: float,
         return None
     pred = cv2.perspectiveTransform(bxy[tag][None], H)[0]
     out = []
+    if k == 1:                    # px per tangent unit from the neighbours' spread
+        npx = np.concatenate([anchors[t][0] for t in nb]).reshape(-1, 2)
+        scale = (np.linalg.norm(npx - npx.mean(0), axis=1).sum()
+                 / max(np.linalg.norm(p[:n] - p[:n].mean(0), axis=1).sum(), 1e-12))
     for i, (quad, _) in enumerate(quads):
-        pq = p[n + 4 * i:n + 4 * i + 4]
+        pq = p[n + k * i:n + k * i + k]
+        if k == 1:
+            out.append(float(np.linalg.norm(pq - pred, axis=1).max() * scale))
+            continue
         side_t = np.linalg.norm(pq - np.roll(pq, -1, 0), axis=1).mean()
         side_px = np.linalg.norm(quad - np.roll(quad, -1, 0), axis=1).mean()
         out.append(float(np.linalg.norm(pq - pred, axis=1).max() * side_px / side_t))
     return out
+
+
+def _spacing(xy: np.ndarray) -> float:
+    """Median nearest-neighbour distance of the points `xy` (N, 2) along x or y (the
+    max-norm, as tag pitches are measured)."""
+    d = np.abs(xy[:, None, :] - xy[None, :, :]).max(2)
+    np.fill_diagonal(d, np.inf)
+    return float(np.median(d.min(1)))
 
 
 def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject,
@@ -144,20 +167,23 @@ def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject
     """`choose()`, with the board deciding wherever it can.
 
     `unproject((N,2) px) -> (rays (N,3), ok (N,))` is the camera model, `board_xy` the
-    (4 * tags, 2) board coordinates of every corner. A tag is *settled* when it has native
+    (4 * tags, 2) board coordinates of every AprilGrid corner, or (groups, k, 2) for any
+    board (k = 1: one point per group; neighbour reach in nearest-point spacings). A tag is *settled* when it has native
     corners and a view within `confirm_px` of them, or native corners and no view at all,
-    or two views that agree and no native corners. Every other tag that has candidates is
-    *disputed*: its native corners (if any) and each view are measured against the settled
+    or two views that agree (or one that found the whole board) and no native corners. Every
+    other tag that has candidates is *disputed*: its native corners (if any) and each view are measured against the settled
     neighbours (`_fit_residual`), and the best one is kept when it fits within `fit_px`.
     A lone view far from its view axis, which `choose()` drops as unconfirmed, is kept the
     same way. Native corners win ties: a view replaces them only when it fits better by
     more than `confirm_px`. With `fit_drop`, a tag none of whose candidates fits is dropped,
     and so is a settled tag that does not fit its neighbours (a wrong native corner no view
-    saw). Where the neighbours cannot say (fewer than three), the tag gets what `choose()`
-    gives it: the angle rules are the fallback."""
+    saw). Where the neighbours cannot say (fewer than three, or six single points), the tag
+    gets what `choose()` gives it: the angle rules are the fallback."""
     out, stats = choose(native, cands, theta_deg, cfg)
-    stats.update(disputed=0, fit_native=0, fit_view=0, fit_none=0, fit_dropped=0)
-    bxy = np.asarray(board_xy, float).reshape(-1, 4, 2)
+    stats.update(disputed=0, fit_native=0, fit_view=0, fit_none=0, fit_dropped=0, fit_none_dropped=0)
+    bxy = np.asarray(board_xy, float)
+    bxy = bxy if bxy.ndim == 3 else bxy.reshape(-1, 4, 2)
+    k = bxy.shape[1]
     if len(bxy) < 4:                       # no tag can have three neighbours
         return out, stats
     settled, disputed = {}, {}
@@ -170,8 +196,8 @@ def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject
                 settled[tag] = [native[tag]]
             else:
                 disputed[tag] = [native[tag]] + [c[0] for c in cs]
-        elif len(cs) > 1 and any(np.abs(cs[0][0] - o[0]).max() <= cfg.confirm_px
-                                 for o in cs[1:]):
+        elif (len(cs[0]) > 3 and cs[0][3]) or (len(cs) > 1 and any(
+                np.abs(cs[0][0] - o[0]).max() <= cfg.confirm_px for o in cs[1:])):
             settled[tag] = [cs[0][0]]
         else:
             disputed[tag] = [c[0] for c in cs]
@@ -182,8 +208,8 @@ def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject
             for d in (settled, disputed) for t, qs in d.items() for k, q in enumerate(qs)]
     rays, ok = unproject(np.concatenate([f[1] for f in flat]))
     anchors, disputed, native_first = {}, {t: [] for t in disputed}, set()
-    for (t, q, is_settled, is_native), r, o in zip(flat, rays.reshape(-1, 4, 3),
-                                                   ok.reshape(-1, 4).all(1)):
+    for (t, q, is_settled, is_native), r, o in zip(flat, rays.reshape(-1, k, 3),
+                                                   ok.reshape(-1, k).all(1)):
         if not o:
             continue
         if is_settled:
@@ -193,7 +219,7 @@ def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject
             if is_native:
                 native_first.add(t)
     ctr = bxy.mean(1)
-    pitch = np.abs(ctr[1] - ctr[0]).max()
+    pitch = np.abs(ctr[1] - ctr[0]).max() if k > 1 else _spacing(ctr)
     board = (bxy / pitch, ctr / pitch)
     for tag, qs in disputed.items():
         stats["disputed"] += 1
@@ -205,8 +231,8 @@ def choose_board(native: dict, cands: dict, theta_deg, cfg: ChooseCfg, unproject
             best = 0
         if res[best] > cfg.fit_px:
             stats["fit_none"] += 1
-            if cfg.fit_drop:
-                out.pop(tag, None)
+            if cfg.fit_drop and out.pop(tag, None) is not None:
+                stats["fit_none_dropped"] += 1
             continue
         out[tag] = qs[best][0]
         stats["fit_native" if tag in native_first and best == 0 else "fit_view"] += 1

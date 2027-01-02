@@ -257,12 +257,12 @@ def to_kalibr_camchain_imucam(result, cam_topics=None) -> dict:
 def write_cam_imu_calibration(result, path: str, kalibr_path: str | None = None,
                               cam_topics=None, imu_topics=None) -> None:
     """Write the complete MVIS cam-IMU yaml (+ optional Kalibr camchain-imucam)."""
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(build_cam_imu_dict(result, cam_topics=cam_topics,
                                           imu_topics=imu_topics), f, sort_keys=False)
     if kalibr_path:
         # build first: a non-exportable camera raises before the file is
         # opened, so no half-written camchain is left behind
         chain = to_kalibr_camchain_imucam(result, cam_topics=cam_topics)
-        with open(kalibr_path, "w") as f:
+        with open(kalibr_path, "w", encoding="utf-8") as f:
             yaml.safe_dump(chain, f, sort_keys=False)

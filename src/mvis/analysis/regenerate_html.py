@@ -269,7 +269,7 @@ def _camera_sources(config_path) -> dict:
     """camera id -> {"source_path"} from the run config's input.cameras; {} when unreadable."""
     try:
         import yaml
-        cfg = yaml.safe_load(open(config_path)) or {}
+        cfg = yaml.safe_load(open(config_path, encoding="utf-8")) or {}
         return {int(c.get("camera_id", i)): {"source_path": c.get("source_path", "")}
                 for i, c in enumerate((cfg.get("input") or {}).get("cameras") or [])}
     except Exception:

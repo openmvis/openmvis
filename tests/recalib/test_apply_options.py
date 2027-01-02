@@ -45,7 +45,7 @@ def _rig(t_ga=0.0, cam_td=0.0, model="radtan", tmp_path=None):
     rig = RigCalib(imu, [], [cam])
     if tmp_path is not None:
         calib = tmp_path / "calib.yaml"
-        calib.write_text("model: test\n")
+        calib.write_text("model: test\n", encoding="utf-8")
         rig._src_path = str(calib)
     return rig
 
@@ -210,7 +210,7 @@ def test_missing_mapped_topic_lenient_by_default_strict_rejects(tmp_path, ts):
     out = str(tmp_path / "out.bag")
     s = apply_calibration(raw, out, _rig(tmp_path=tmp_path), _MAP, "/imu0")
     assert s["n_cam"] == 0 and s["corrected_topics"] == ["/imu0"]
-    prov = yaml.safe_load(open(s["provenance"]))
+    prov = yaml.safe_load(open(s["provenance"], encoding="utf-8"))
     assert prov["corrected_topics"] == ["/imu0"]
     assert prov["corrections"] == {"remove_bias": True, "undistort": False,
                                    "imu_intrinsics": True, "td": True, "t_ga": True}
@@ -226,7 +226,7 @@ def test_provenance_records_disabled_operations(tmp_path, ts):
     _bag(raw, ts, _imu_stamps(2))
     s = apply_calibration(raw, out, _rig(tmp_path=tmp_path), {"/imu0": "imu0"}, "/imu0",
                           **{**_OFF, "remove_bias": True}, provenance_extra={"tool": "x"})
-    prov = yaml.safe_load(open(s["provenance"]))
+    prov = yaml.safe_load(open(s["provenance"], encoding="utf-8"))
     assert prov["corrections"] == {"remove_bias": True, "undistort": False,
                                    "imu_intrinsics": False, "td": False, "t_ga": False}
     assert prov["timeline"] == "original timestamps" and prov["tool"] == "x"

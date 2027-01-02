@@ -82,7 +82,7 @@ def export_kalibr_camchain(manager, db_path, run_id: int, out_path) -> None:
         cams.append(entry)
     # build first: a non-exportable model raises before the file opens
     chain = to_kalibr_camchain_imucam(SimpleNamespace(cameras=cams))
-    with open(str(Path(out_path)), "w") as f:
+    with open(str(Path(out_path)), "w", encoding="utf-8") as f:
         yaml.safe_dump(chain, f, sort_keys=False)
 
 

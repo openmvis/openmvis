@@ -57,7 +57,7 @@ def test_provenance_sha256_of_a_missing_file_is_none(tmp_path):
 def test_write_json_bytes_and_parent_folders(tmp_path, indent, sort_keys):
     d = {"z": [1.5, None, -0.0, 1e-300], "a": {"k": "v", "b": True}, "m": 3}
     p = write_json(tmp_path / "x" / "y" / "out.json", d, indent=indent, sort_keys=sort_keys)
-    assert p.read_text() == json.dumps(d, indent=indent, sort_keys=sort_keys)
+    assert p.read_text(encoding="utf-8") == json.dumps(d, indent=indent, sort_keys=sort_keys)
 
 
 def test_write_baseline_bytes(tmp_path, monkeypatch):
@@ -66,7 +66,7 @@ def test_write_baseline_bytes(tmp_path, monkeypatch):
     metrics = {"cam1.fx": 500.123456789, "a": None, "b": [1, 2]}
     p = baseline.write_baseline("cam", "ds", "coll", metrics)
     assert p == tmp_path / "cam" / "ds__coll.json"
-    assert p.read_text() == json.dumps(metrics, indent=2, sort_keys=True)
+    assert p.read_text(encoding="utf-8") == json.dumps(metrics, indent=2, sort_keys=True)
 
 
 def test_light_io_helpers_do_not_load_numpy_cv2_or_yaml():
@@ -76,7 +76,7 @@ def test_light_io_helpers_do_not_load_numpy_cv2_or_yaml():
     import sys
     code = ("import sys, mvis.io.fileutil, mvis.io.imu_reader, mvis.datasets.download\n"
             "print(sorted(m for m in ('numpy', 'cv2', 'yaml') if m in sys.modules))")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, encoding="utf-8", errors="replace")
     assert out.stdout.strip() == "[]"
 
 

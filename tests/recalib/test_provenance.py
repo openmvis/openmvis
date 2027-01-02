@@ -56,7 +56,7 @@ def test_write_provenance_roundtrip(tmp_path):
     assert (tmp_path / "output.recalib.yaml").exists()
 
     # Load and verify contents
-    with open(returned_path) as f:
+    with open(returned_path, encoding="utf-8") as f:
         doc = yaml.safe_load(f)
 
     # schema_version present and correct
@@ -101,7 +101,7 @@ def test_write_provenance_missing_calib(tmp_path):
 
     assert returned_path == out_bag + ".recalib.yaml"
     assert (tmp_path / "output.recalib.yaml").exists()
-    with open(returned_path) as f:
+    with open(returned_path, encoding="utf-8") as f:
         doc = yaml.safe_load(f)
     assert doc["calib_sha256"] is None
 
@@ -119,6 +119,6 @@ def test_write_provenance_missing_calib(tmp_path):
         passthrough_topics=[],
     )
     assert (tmp_path / "output2.recalib.yaml").exists()
-    with open(returned2) as f:
+    with open(returned2, encoding="utf-8") as f:
         doc2 = yaml.safe_load(f)
     assert doc2["calib_sha256"] is None

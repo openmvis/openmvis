@@ -48,7 +48,7 @@ def _config(tmp_path, rig=None, own=None, initial=None):
     if rig is not None:
         d["estimate"] = {"camera": {"distortion": rig}}
     p = tmp_path / "c.yaml"
-    p.write_text(yaml.safe_dump(d))
+    p.write_text(yaml.safe_dump(d), encoding="utf-8")
     return PipelineConfig.from_calibration_config(parse_config(str(p)))
 
 

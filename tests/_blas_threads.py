@@ -72,7 +72,7 @@ def _find_openblas():
     np.zeros(2) @ np.zeros(2)                 # make sure numpy's BLAS is loaded
     paths = []
     try:
-        with open("/proc/self/maps") as f:
+        with open("/proc/self/maps", encoding="utf-8") as f:
             for line in f:
                 parts = line.split()
                 if len(parts) >= 6 and re.search(r"openblas", os.path.basename(parts[-1]), re.I):

@@ -30,7 +30,7 @@ from mvis.core.config import CalibrationConfig, CamImuRunConfig
 
 
 def _yaml(text: str) -> str:
-    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
         f.write(text)
         return f.name
 

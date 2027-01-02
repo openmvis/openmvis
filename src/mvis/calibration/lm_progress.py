@@ -61,7 +61,7 @@ class IterationLog:
     """Throttled ``LM it k/N: error a -> b, lambda l, s/it`` lines."""
 
     def __init__(self, max_iterations: int, label: str = "LM",
-                 interval_s: float | None = None, clock=time.monotonic):
+                 interval_s: float | None = None, clock=time.perf_counter):
         self._max = int(max_iterations)
         self._label = label
         self._interval = _interval_s() if interval_s is None else interval_s

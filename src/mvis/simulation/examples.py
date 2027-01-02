@@ -98,7 +98,7 @@ def load_example(name: str, dt: float | None = None) -> SimExample:
     """Load example `name`: the trajectory as a `BsplineSE3` (control spacing `dt`, default the
     file's 5 ms) and the setup."""
     d = example_dir(name)
-    with open(d / "setup.yaml") as f:
+    with open(d / "setup.yaml", encoding="utf-8") as f:
         setup = yaml.safe_load(f)
     flat = board_points_flat(setup["board"])
     true = flat.copy()

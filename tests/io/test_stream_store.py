@@ -257,5 +257,82 @@ def test_camera_only_config_reads_input_cache_dir(tmp_path):
     p = tmp_path / "cam.yaml"
     p.write_text("mode: cam\ninput:\n  cache_dir: /tmp/x\n  cameras:\n"
                  "  - {camera_id: 0, source_type: rosbag_topic, source_path: a.bag, topic: /c}\n"
-                 "board: {board_type: chessboard, rows: 5, cols: 7, square_size: 0.03}\n")
+                 "board: {board_type: chessboard, rows: 5, cols: 7, square_size: 0.03}\n", encoding="utf-8")
     assert CamRunConfig.from_yaml(str(p)).input.cache_dir == "/tmp/x"
+
+
+# ---------- EuRoC folders, and edge-view entries ----------
+
+@pytest.fixture(scope="module")
+def mav0(tmp_path_factory):
+    """The bag's frames as an EuRoC tree (two cameras, an IMU csv)."""
+    import cv2
+    root = tmp_path_factory.mktemp("euroc") / "mav0"
+    for c in (0, 1):
+        d = root / f"cam{c}" / "data"
+        d.mkdir(parents=True)
+        rows = []
+        for j in range(N_IMG):
+            t = REC0 + j * 100_000_000
+            cv2.imwrite(str(d / f"{t}.png"), _chessboard(shift=2 * j + 5 * c))
+            rows.append(f"{t},{t}.png\n")
+        (root / f"cam{c}" / "data.csv").write_text("#timestamp [ns],filename\n" + "".join(rows), encoding="utf-8")
+    (root / "imu0").mkdir()
+    (root / "imu0" / "data.csv").write_text("#t,wx,wy,wz,ax,ay,az\n" + "".join(
+        f"{REC0 + k * 5_000_000},0,0,0,0,0,9.81\n" for k in range(N_IMG * 20)), encoding="utf-8")
+    return str(root)
+
+
+def _euroc_cam_only(mav0, store):
+    from mvis.core.config import BoardConfig, CalibrationConfig, CameraConfig
+    from mvis.io.data_loader import DataLoader
+    cams = [CameraConfig(camera_id=i, source_type="euroc", source_path=f"{mav0}/cam{i}") for i in (0, 1)]
+    loader = DataLoader(CalibrationConfig(cameras=cams, board=BoardConfig(
+        board_type="chessboard", rows=5, cols=7, square_size=0.03)))
+    det = DP.DetectionPipeline(_board(), stream_store=store)
+    return det.run_streaming(loader, cache_key=loader.cache_key, target_hz=100.0)
+
+
+def test_euroc_cam_imu_reuses_camera_only_detections(mav0, tmp_path, monkeypatch):
+    """A recording is detected once, whatever holds its frames (user, 2026-12-28)."""
+    fresh, _ = L.load_euroc(mav0, ["cam0", "cam1"], ["imu0"], _board(), min_obs=4)
+    store_dir = tmp_path / "cache"
+    first = _euroc_cam_only(mav0, StreamDetectionStore(store_dir))
+    assert all(len(first.all_frames[c]) > 0 for c in (0, 1))
+    assert len(list((store_dir / "streams").glob("cam*__euroc__*.json"))) == 2
+    _no_detection(monkeypatch)
+    cams, imus = L.load_euroc(mav0, ["cam0", "cam1"], ["imu0"], _board(), min_obs=4,
+                              cache_dir=str(store_dir))
+    for fc, c in zip(fresh, cams):
+        np.testing.assert_array_equal(fc["t_cam"], c["t_cam"])
+        for a, b in zip(fc["uv_list"], c["uv_list"]):
+            np.testing.assert_array_equal(a, b)
+    again = _euroc_cam_only(mav0, StreamDetectionStore(store_dir))      # camera-only too
+    for c in (0, 1):
+        _frames_equal(first.all_frames[c], again.all_frames[c])
+
+
+def test_edge_reader_takes_another_runs_edge_entry(tmp_path):
+    """Edge-view boards differ in the lens model their views were rendered from; a reader with
+    edge views on takes such an entry of the same stream, never a plain one, and a plain
+    reader never takes an edge entry."""
+    store = StreamDetectionStore(tmp_path)
+    cam_only, cam_imu, plain = _board(), _board(), _board()
+    cam_only._edge_sig, cam_imu._edge_sig = "aaaaaaaaaaaa", "bbbbbbbbbbbb"
+    frames = [_fo(1.0, 4), _fo(2.0, 5)]
+    store.put("m/cam0", "euroc", cam_only, frames, frames_read=2)
+    got = store.get("m/cam0", "euroc", cam_imu, lo=0.5, hi=2.5)
+    assert [f.timestamp for f in got] == [1.0, 2.0]
+    assert store.get("m/cam0", "euroc", cam_imu, any_edge=False) is None
+    assert store.get("m/cam0", "euroc", plain) is None                 # plain reader, edge entry
+    assert store.get("n/cam0", "euroc", cam_imu) is None               # another recording, same folder name
+    other = _board()
+    other._edge_sig, other._square_size = "cccccccccccc", 0.05
+    assert store.get("m/cam0", "euroc", other) is None                 # another board
+    store2 = StreamDetectionStore(tmp_path / "b")
+    store2.put("m/cam0", "euroc", plain, frames, frames_read=2)
+    assert store2.get("m/cam0", "euroc", cam_imu) is None              # edge reader, plain entry
+    # a run with board-fit dropping switched off and one that drops do not share
+    keep = _board()
+    keep._edge_sig = "keep-aaaaaaaaaaaa"
+    assert store.get("m/cam0", "euroc", keep) is None

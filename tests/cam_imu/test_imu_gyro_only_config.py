@@ -48,6 +48,6 @@ def test_config_parses_imus_override(tmp_path):
     p.write_text(
         "input:\n  path: /x.bag\n  imu_topics: [/imu/data, /t265/imu]\n"
         "  imus:\n    - {}\n    - {gyro_only: true}\n"
-        "camera_input: {path: /c.yaml}\n")
+        "camera_input: {path: /c.yaml}\n", encoding="utf-8")
     cfg = CamImuRunConfig.from_yaml(str(p))
     assert cfg.input.imus[1]["gyro_only"] is True

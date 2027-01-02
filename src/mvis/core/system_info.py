@@ -66,14 +66,14 @@ def _get_cpu_name() -> str:
     system = platform.system().lower()
     try:
         if system == "linux":
-            with open("/proc/cpuinfo") as f:
+            with open("/proc/cpuinfo", encoding="utf-8") as f:
                 for line in f:
                     if line.startswith("model name"):
                         return line.split(":")[1].strip()
         elif system == "darwin":
             result = subprocess.run(
                 ["sysctl", "-n", "machdep.cpu.brand_string"],
-                capture_output=True, text=True, timeout=5)
+                capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace")
             if result.returncode == 0:
                 return result.stdout.strip()
         elif system == "windows":
@@ -96,7 +96,7 @@ def _get_physical_cores() -> int:
         if system == "linux":
             # Count unique physical cores from /proc/cpuinfo
             cores = set()
-            with open("/proc/cpuinfo") as f:
+            with open("/proc/cpuinfo", encoding="utf-8") as f:
                 phys_id = core_id = None
                 for line in f:
                     if line.startswith("physical id"):
@@ -111,7 +111,7 @@ def _get_physical_cores() -> int:
         elif system == "darwin":
             result = subprocess.run(
                 ["sysctl", "-n", "hw.physicalcpu"],
-                capture_output=True, text=True, timeout=5)
+                capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace")
             if result.returncode == 0:
                 return int(result.stdout.strip())
     except Exception:
@@ -132,7 +132,7 @@ def _get_ram_gb() -> float:
     system = platform.system().lower()
     try:
         if system == "linux":
-            with open("/proc/meminfo") as f:
+            with open("/proc/meminfo", encoding="utf-8") as f:
                 for line in f:
                     if line.startswith("MemTotal"):
                         kb = int(line.split()[1])
@@ -140,7 +140,7 @@ def _get_ram_gb() -> float:
         elif system == "darwin":
             result = subprocess.run(
                 ["sysctl", "-n", "hw.memsize"],
-                capture_output=True, text=True, timeout=5)
+                capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace")
             if result.returncode == 0:
                 return int(result.stdout.strip()) / (1024 ** 3)
     except Exception:

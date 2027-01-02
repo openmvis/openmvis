@@ -91,8 +91,9 @@ def _res(cameras, median, **k):
         types.SimpleNamespace(camera_id=c.camera_id, median=median) for c in cameras], **k)
 
 
-def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("kb4", "kb4"), medians=None):
-    bc = _board_cfg(edge_views)
+def _run(edge_views, cameras, fail=False, board=None, fail_edge=False, models=("kb4", "kb4"), medians=None,
+         bc=None):
+    bc = bc if bc is not None else _board_cfg(edge_views)
     board = board if board is not None else create_board(bc)
     calls = []
 
@@ -133,6 +134,19 @@ def test_nothing_set_wide_fisheye_gets_the_edge_pass(ev):
     assert calls[0][1] is board and board.edge_views is None        # the plain pass is plain
     assert calls[2][1].edge_views is not None and set(calls[2][3]) == {0}
     assert len(det.all_frames_full_rate[0][0].observations) == 12
+
+
+@pytest.mark.parametrize("bc", [
+    BoardConfig(board_type="chessboard", rows=6, cols=9, square_size=0.03),
+    BoardConfig(board_type="dotboard", rows=7, cols=5, square_size=0.03, dot_diameter=0.015),
+    BoardConfig(board_type="charuco", rows=6, cols=8, square_size=0.03, marker_size=0.022,
+                aruco_dict="DICT_5X5_250"),
+], ids=["chessboard", "dotboard", "charuco"])
+def test_every_board_gets_the_edge_pass_on_a_wide_fisheye(bc):
+    """User, 2026-12-28: edge views for every board pattern on a lens over 140 deg."""
+    _board, calls, (_d, _r, name) = _run({}, [_cam(0, "kb4", F200)], bc=bc, models=("kb4",))
+    assert [c[0] for c in calls] == ["detect", "solve", "detect", "solve"] and name == T.FINAL
+    assert calls[0][1].edge_views is None and calls[2][1].edge_views is not None
 
 
 def test_nothing_set_narrow_fisheye_stays_plain():

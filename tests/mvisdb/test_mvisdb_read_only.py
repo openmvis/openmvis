@@ -94,7 +94,8 @@ def test_read_only_does_not_migrate_an_older_file(tmp_path):
     conn.close()
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: -1)() == 0,   # no geteuid on Windows
+                    reason="root ignores file modes")
 def test_read_only_works_on_a_read_only_folder(tmp_path):
     folder = tmp_path / "published"
     folder.mkdir()

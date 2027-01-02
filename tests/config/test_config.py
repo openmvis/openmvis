@@ -37,7 +37,7 @@ from mvis.core.config import (
 
 def _write_yaml(tmp_path: Path, data: dict, name: str = "test.yaml") -> str:
     p = tmp_path / name
-    with open(p, "w") as f:
+    with open(p, "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False)
     return str(p)
 
@@ -442,7 +442,7 @@ def test_from_calibration_config_forwards_board_points(tmp_path):
         d = dict(base)
         if flag:
             d["estimate"] = {"board_points": True}
-        yaml.safe_dump(d, open(p, "w"))
+        yaml.safe_dump(d, open(p, "w", encoding="utf-8"))
         cfg = CamRunConfig.from_yaml(str(p))
         pc = PipelineConfig.from_calibration_config(cfg)
         assert pc.board_heights is flag

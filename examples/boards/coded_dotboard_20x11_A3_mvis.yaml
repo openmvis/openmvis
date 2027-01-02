@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Coded dot board 11 x 20, spacing 18.00 mm, dots 11.52 mm / 7.20 mm, code 2f4a8db2
+# For coded_dotboard_20x11_A3.pdf printed at 100 % (actual size, no 'fit to page').
+# Ruler check: 342.0 mm across, 180.0 mm down (centres of the top-left and top-right dots, and top-left and bottom-left).
+# If yours differ: mvis board check coded_dotboard_20x11_A3_mvis.yaml --measured ACROSS,DOWN  (mm) prints the rescaled block.
+# square_size is the full centre-to-centre spacing; code row 0 is the top row, 1 = large dot.
+board:
+  board_type: coded_dotboard
+  rows: 11
+  cols: 20
+  square_size: 0.018
+  dot_diameter: 0.01152
+  dot_diameter_small: 0.0072
+  code: |-
+    10010101101111010111
+    10011010010010100110
+    00100010110000111001
+    10011110111010101100
+    11110011001101010100
+    11000011111001001001
+    01101100100000110110
+    00100101000001111101
+    10101000011100010101
+    10000100001111011001
+    10010010001101110001

@@ -306,7 +306,7 @@ def write_board_shape(rep: dict, path, source: str = "") -> dict:
             "initial_m": [float(x) for x in rep["initial_m"]]}}
         # Written before the solve's other outputs, so its folder may not exist yet (a fresh output path).
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             yaml.safe_dump(doc, f, sort_keys=False)
         compact["file"] = path
         logger.info("wrote estimated board shape %s (rms %.2f mm, p-p %.2f mm, "
@@ -324,7 +324,7 @@ def load_board_heights(path: str, n_points: int) -> np.ndarray:
         h = np.nan_to_num(dp[:, 2])
     else:
         import yaml
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             y = yaml.safe_load(f)
         h = np.asarray(y["board_shape"]["heights_m"], float)
     if len(h) != n_points:
@@ -427,7 +427,7 @@ def _bag_name(bag: str, i: int) -> str:
     the parent dir (``MIC04_…`` -> ``bag04``). Falls back to ``bag<i+1>`` (1-based)."""
     import os
     import re
-    p = bag.rstrip("/")
+    p = bag.rstrip("/\\")                        # either separator (Windows)
     stem = os.path.splitext(os.path.basename(p))[0]
     if stem == "mav0":                              # euroc: the sequence id is the parent dir
         m = re.search(r"(\d+)", os.path.basename(os.path.dirname(p)))
@@ -671,7 +671,7 @@ def calibrate_cam_imu(config) -> dict:
             logger.warning("mvisdb estimate attach skipped: %s", e)
             summary["mvisdb"] = {"skipped": str(e)}
     if out_cfg.path:
-        with open(out_cfg.path, "w") as f:
+        with open(out_cfg.path, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
         logger.info("wrote summary %s", out_cfg.path)
     calib_yaml = out_cfg.calib_yaml or (
@@ -695,7 +695,7 @@ def calibrate_cam_imu(config) -> dict:
             _rid = summary["mvisdb"]["run_id"]
             _vp = kalibr_yaml + f".export_check_{_rid}.yaml"
             export_kalibr_camchain(_mgr, _dbp, _rid, _vp)
-            _a = _y.safe_load(open(kalibr_yaml)); _b = _y.safe_load(open(_vp))
+            _a = _y.safe_load(open(kalibr_yaml, encoding="utf-8")); _b = _y.safe_load(open(_vp, encoding="utf-8"))
             assert set(_a) == set(_b), "camera set differs"
             for _k in _a:
                 _ta = _a[_k].pop("T_cn_cnm1", None)
@@ -902,7 +902,7 @@ def _run_dispatch(path: str) -> None:
     ("cam" → camera-only, "cam-imu" → joint cam-IMU). Defaults to "cam"."""
     import yaml as _yaml
     from mvis.core.config import CamImuRunConfig
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         mode = (_yaml.safe_load(f) or {}).get("mode", "cam")
     if mode == "cam-imu":
         print(json.dumps(calibrate_cam_imu(CamImuRunConfig.from_yaml(path)), indent=1))
@@ -956,7 +956,7 @@ def _agent_tool(args) -> int:
     reference = None
     if args.config:
         import yaml as _yaml
-        with open(args.config) as f:
+        with open(args.config, encoding="utf-8") as f:
             reference = (_yaml.safe_load(f) or {}).get("reference") or None
     v = assess(args.result, reference)
     v.independent_check = args.independent_check
@@ -967,10 +967,24 @@ def _agent_tool(args) -> int:
     return _EXIT[v.grade]
 
 
+def _utf8_stdio() -> None:
+    """Windows: a redirected stdout/stderr uses the ANSI code page (e.g. GBK),
+    which cannot encode some report text (², ✅) and would crash the run. Write
+    UTF-8 instead, as on Linux; an interactive console is already UTF-8."""
+    import os
+    if os.name != "nt":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        enc = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if hasattr(stream, "reconfigure") and enc != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main():
     """CLI entry point (the `mvis` console script): parse the subcommand
     (calibrate / cam / cam-imu / run / apply-calib / roundtrip / …) and
     dispatch to its handler. Exits nonzero via SystemExit on unknown modes."""
+    _utf8_stdio()
     parser = argparse.ArgumentParser(
         description="MVIS: open-source multi-visual-inertial sensor calibration (camera and camera-IMU)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1104,6 +1118,8 @@ def main():
     # Datasets command (catalog download / verify / list)
     from mvis.datasets.cli import add_datasets_subparser
     add_datasets_subparser(subparsers)
+    from mvis.boards.cli import add_board_subparser
+    add_board_subparser(subparsers)
 
     args = parser.parse_args()
 
@@ -1127,7 +1143,7 @@ def main():
         from mvis.core.config import CamImuRunConfig
         config = CamImuRunConfig.from_yaml(args.config)
         try:    # raw YAML text -> verbatim (copyable) Configuration report section
-            config._source_yaml = open(args.config).read()
+            config._source_yaml = open(args.config, encoding="utf-8").read()
         except OSError:
             pass
         if args.bag:
@@ -1212,7 +1228,7 @@ def main():
         sys.exit(0 if rep["ok"] else 1)
     elif args.command == "run":
         _run_dispatch(args.config)
-    elif args.command == "datasets":
+    elif args.command in ("datasets", "board"):
         raise SystemExit(args.func(args))
     elif args.command in ("inspect", "check", "verdict"):
         raise SystemExit(_agent_tool(args))

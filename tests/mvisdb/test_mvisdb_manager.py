@@ -19,7 +19,6 @@
 direct state() door; write discipline (seal, flock, building, GT-once)."""
 from __future__ import annotations
 
-import fcntl
 import os
 import sqlite3
 from pathlib import Path
@@ -28,7 +27,8 @@ import numpy as np
 import pytest
 
 from mvis.mvisdb.manager import (
-    DatabaseManager, NoRunError, RunNotSolvedError, SealedError,
+    DatabaseManager, NoRunError, RunNotSolvedError, SealedError, lock_file,
+    unlock_file,
 )
 from mvis.mvisdb.mvisdatabase import (
     CalibChoice, CalibProvenance, CameraIntrinsicsState, CameraModel,
@@ -189,13 +189,13 @@ def test_schema_checks_reject_bad_enums(tmp_path):
 def test_flock_held_during_save(tmp_path):
     path = tmp_path / "bag.mvisdb"
     mgr().save(rich_db(), path)
-    lock = open(path.with_suffix(path.suffix + ".lock"), "w")
-    fcntl.flock(lock, fcntl.LOCK_EX)         # simulate another builder holding it
+    lock = open(path.with_suffix(path.suffix + ".lock"), "w", encoding="utf-8")
+    lock_file(lock)                          # simulate another builder holding it
     fd2 = os.open(path.with_suffix(path.suffix + ".lock"), os.O_RDWR)
     with pytest.raises(BlockingIOError):
-        fcntl.flock(fd2, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(fd2, blocking=False)
     os.close(fd2)
-    fcntl.flock(lock, fcntl.LOCK_UN); lock.close()
+    unlock_file(lock); lock.close()
 
 
 def test_stale_building_file_is_replaced(tmp_path):

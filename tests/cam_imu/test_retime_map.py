@@ -60,7 +60,7 @@ def test_sidecar_round_trip(tmp_path):
     assert "retime_map" not in compact["0"] and compact["0"]["sidecar"] == str(p)
     assert compact["0"]["n_retimed"] == 3 and compact["1"]["retimed"] is False
     json.dumps(compact)
-    sc = json.load(open(p))
+    sc = json.load(open(p, encoding="utf-8"))
     assert sc["format"].startswith("mvis-sensor-clock") and sc["cameras"]["0"]["topic"] == "/a/image_raw"
     m = load_retime_map(str(p), 0)
     assert m.shape == (3, 2) and np.allclose(m[:, 1], [1.01, 2.02, 3.03])
@@ -115,7 +115,7 @@ def test_restamp_bag_moves_only_mapped_topics(tmp_path):
         "scatter_ms": 0.7, "phase_s": 0.0,
         # 10.04 + 0.3 µs: float64 seconds never match the message stamp exactly
         "map": [[10.00, 9.995], [10.0400003, 10.0288], [10.12, 10.0963]],
-        "dropped_stamps": [10.08]}}}))
+        "dropped_stamps": [10.08]}}}), encoding="utf-8")
     maps = load_stamp_maps(str(sidecar))
 
     def read(path):
@@ -139,7 +139,7 @@ def test_restamp_bag_moves_only_mapped_topics(tmp_path):
     recs = [rec for rec, _ in got["/cam/image_raw"]]
     assert recs == sorted(recs) and recs[0] == int(10.00 * 1e9) + 2_000_000  # record times kept
     # the provenance sidecar reads back and says what happened to the bag
-    pv = yaml.safe_load((tmp_path / "out.bag.sensor_clock_provenance.yaml").read_text())
+    pv = yaml.safe_load((tmp_path / "out.bag.sensor_clock_provenance.yaml").read_text(encoding="utf-8"))
     assert prov["provenance"] == str(tmp_path / "out.bag.sensor_clock_provenance.yaml")
     assert pv["source_bag"] == str(src) and pv["output_bag"] == str(out)
     assert pv["source_size"] == src.stat().st_size and pv["output_size"] == out.stat().st_size

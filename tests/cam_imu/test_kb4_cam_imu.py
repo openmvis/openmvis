@@ -79,10 +79,10 @@ def test_board_mode_pinned_e2e_and_output(tmp_path):
     assert a["model"] == "kb4" and a["used"] > 0 and a["past_fold"] == a["other_invalid"] == 0
     out, chain = tmp_path / "r_calib.yaml", tmp_path / "chain.yaml"
     write_cam_imu_calibration(res, str(out), kalibr_path=str(chain))
-    c0 = yaml.safe_load(chain.read_text())["cam0"]
+    c0 = yaml.safe_load(chain.read_text(encoding="utf-8"))["cam0"]
     assert (c0["camera_model"], c0["distortion_model"]) == ("pinhole", "equidistant")
     np.testing.assert_allclose(c0["intrinsics"] + c0["distortion_coeffs"], res.calib.intr, atol=1e-12)
-    blk = yaml.safe_load(out.read_text())["cameras"][0]
+    blk = yaml.safe_load(out.read_text(encoding="utf-8"))["cameras"][0]
     assert blk["model"] == "pinhole_kb4" and blk["corner_accounting"]["used"] == a["used"]
     lc = load_camera_intrinsics(str(out))[0]
     assert lc["distortion_model"] == "kb4"

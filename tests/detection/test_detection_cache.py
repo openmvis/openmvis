@@ -62,7 +62,7 @@ class TestDetectionCache:
         assert cache_file.exists()
 
         # Should be readable JSON
-        with open(cache_file) as f:
+        with open(cache_file, encoding="utf-8") as f:
             data = json.load(f)
         assert "cameras" in data
         assert "0" in data["cameras"]
@@ -100,7 +100,7 @@ class TestDetectionCache:
         cache = DetectionCache(str(tmp_path / "test"))
         cache.save(frames, "/test", {"rows": 6})
 
-        with open(tmp_path / "test.json") as f:
+        with open(tmp_path / "test.json", encoding="utf-8") as f:
             content = f.read()
 
         # Should contain readable field names

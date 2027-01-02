@@ -98,7 +98,7 @@ def _cpus(kind):
     if not p.exists():
         return set()
     out = set()
-    for part in p.read_text().strip().split(","):
+    for part in p.read_text(encoding="utf-8").strip().split(","):
         a, _, b = part.partition("-")
         out |= set(range(int(a), int(b or a) + 1))
     return out
@@ -141,7 +141,7 @@ def _solve_from(cpu, eigen_env):
     if not eigen_env:
         env.pop(E.ENV_VAR, None)
     r = subprocess.run([sys.executable, "-c", _CHILD, str(cpu)], env=env,
-                       capture_output=True, text=True, timeout=120)
+                       capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace")
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
 

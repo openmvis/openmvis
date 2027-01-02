@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
+# SPDX-License-Identifier: GPL-3.0-only
+target_type: 'aprilgrid'
+tagCols: 6
+tagRows: 6
+tagSize: 0.04347
+tagSpacing: 0.3

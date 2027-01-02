@@ -43,7 +43,7 @@ _CALIB = {
 @pytest.fixture
 def calib(tmp_path):
     path = tmp_path / "calib.yaml"
-    path.write_text(yaml.safe_dump(_CALIB))
+    path.write_text(yaml.safe_dump(_CALIB), encoding="utf-8")
     return str(path)
 
 
@@ -92,7 +92,7 @@ def test_config_keys_and_flag_override(monkeypatch, calib, raw_bag, tmp_path):
     cfg = tmp_path / "recalib.yaml"
     cfg.write_text(yaml.safe_dump({"calib": calib, "input": raw_bag,
                                    "output": str(tmp_path / "o.bag"), "imu_intrinsics": False,
-                                   "td": False, "t_ga": True, "strict": True}))
+                                   "td": False, "t_ga": True, "strict": True}), encoding="utf-8")
     assert _captured(monkeypatch, ["-c", str(cfg)]) == {
         **_DEFAULTS, "imu_intrinsics": False, "td": False, "strict": True}
     assert _captured(monkeypatch, ["-c", str(cfg), "--no-t-ga"])["t_ga"] is False
@@ -100,7 +100,7 @@ def test_config_keys_and_flag_override(monkeypatch, calib, raw_bag, tmp_path):
 
 def _run_cli(*args):
     return subprocess.run([sys.executable, "-m", "mvis.cli.main", "apply-calib", *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 @pytest.mark.parametrize("flags, kw", [
@@ -119,7 +119,7 @@ def test_cli_bag_matches_library(calib, raw_bag, tmp_path, flags, kw):
     ref = tmp_path / "lib.bag"
     apply_calibration(raw_bag, str(ref), rig, _MAP, "/imu0", **kw)
     assert out.read_bytes() == ref.read_bytes()
-    prov = yaml.safe_load(open(str(out) + ".recalib.yaml"))
+    prov = yaml.safe_load(open(str(out) + ".recalib.yaml", encoding="utf-8"))
     assert prov["corrections"] == {"remove_bias": True, "undistort": False,
                                    "imu_intrinsics": kw.get("imu_intrinsics", True),
                                    "td": kw.get("td", True), "t_ga": kw.get("t_ga", True)}

@@ -33,7 +33,7 @@ from mvis.core.config import CamRunConfig, CamImuRunConfig
 
 
 def _yaml(text):
-    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
         f.write(text)
         return f.name
 

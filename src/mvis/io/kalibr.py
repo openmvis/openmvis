@@ -120,7 +120,7 @@ def _mat(lines, i, n):
 
 def parse_results(path):
     """Parse a Kalibr `*-results-imucam.txt` into numpy arrays."""
-    L = open(path).read().splitlines()
+    L = open(path, encoding="utf-8").read().splitlines()
     out = {"cams": {}, "imus": []}
     cur_imu, sect = None, None
     for i, l in enumerate(L):
@@ -199,7 +199,7 @@ def _chain_to_cam0(cams_raw):
 
 def _status_ok(d):
     p = os.path.join(d, "kalibr_status.json")
-    return os.path.exists(p) and bool(json.load(open(p)).get("ok"))
+    return os.path.exists(p) and bool(json.load(open(p, encoding="utf-8")).get("ok"))
 
 
 # ---------- camera-only runs (kalibr_calibrate_cameras / pinhole-radtan-rs) --------------------
@@ -212,7 +212,7 @@ def camera_only(d, pattern="*-camchain.yaml"):
     if not hits:
         return None
     assert len(hits) == 1, f"ambiguous Kalibr result: {hits}"
-    doc = yaml.safe_load(open(hits[0]))
+    doc = yaml.safe_load(open(hits[0], encoding="utf-8"))
     raw = [doc[k] for k in sorted(doc, key=lambda k: int(k[3:])) if k.startswith("cam")]
     cams = [_cam_entry(c) for c in raw]
     for c, T in zip(cams[1:], _chain_to_cam0(raw)[1:]):
@@ -233,11 +233,11 @@ def camera_imu(d):
     res_p = os.path.join(d, "input-results-imucam.txt")
     if not (os.path.exists(cc_p) and os.path.exists(im_p) and os.path.exists(res_p)):
         return None
-    cc, im, res = yaml.safe_load(open(cc_p)), yaml.safe_load(open(im_p)), parse_results(res_p)
+    cc, im, res = yaml.safe_load(open(cc_p, encoding="utf-8")), yaml.safe_load(open(im_p, encoding="utf-8")), parse_results(res_p)
     # runs on a retimed bag (run_imu.py retime: camera stamps pre-shifted by the MVIS td) report only the residual
     # timeshift; add the applied shift back (recorded in comparison.json) to get the camera->IMU offset
     cmp_p = os.path.join(d, "comparison.json")
-    applied = (json.load(open(cmp_p))["kalibr"].get("timeshift_applied_ms", {}) if os.path.exists(cmp_p) else {})
+    applied = (json.load(open(cmp_p, encoding="utf-8"))["kalibr"].get("timeshift_applied_ms", {}) if os.path.exists(cmp_p) else {})
     cams = []
     for k in sorted((k for k in cc if k.startswith("cam")), key=lambda k: int(k[3:])):
         c = cc[k]

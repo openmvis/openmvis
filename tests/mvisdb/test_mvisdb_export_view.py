@@ -80,8 +80,8 @@ def _shadow(tmp_path, *, with_resolution: bool, result=None):
     mgr, path, rid = _attach(tmp_path, result, with_resolution=with_resolution)
     view = tmp_path / "view.yaml"
     export_calib_yaml(mgr, path, rid, view)
-    a = yaml.safe_load(writer.read_text())
-    b = yaml.safe_load(view.read_text())
+    a = yaml.safe_load(writer.read_text(encoding="utf-8"))
+    b = yaml.safe_load(view.read_text(encoding="utf-8"))
     return a, b
 
 
@@ -181,8 +181,8 @@ def test_export_view_ucm_round_trip(tmp_path):
     rid = mgr.save(db, path)
     view = tmp_path / "view.yaml"
     export_calib_yaml(mgr, path, rid, view)
-    a = yaml.safe_load(writer.read_text())
-    b = yaml.safe_load(view.read_text())
+    a = yaml.safe_load(writer.read_text(encoding="utf-8"))
+    b = yaml.safe_load(view.read_text(encoding="utf-8"))
     assert b["cameras"][0]["distortion"] == {"model": "ucm", "coeffs": [0.643]}
     normalise_calib_yaml_pair(a, b)
     assert a == b
@@ -212,7 +212,7 @@ def test_kalibr_camchain_view_ucm(tmp_path):
                         cameras=[{"calib": base, "calib_sigma": None,
                                   "image_size": (512, 512)}], imus=[])
     chain = tmp_path / "run_camchain-imucam.yaml"
-    chain.write_text(yaml.safe_dump(to_kalibr_camchain_imucam(r), sort_keys=False))
+    chain.write_text(yaml.safe_dump(to_kalibr_camchain_imucam(r), sort_keys=False), encoding="utf-8")
     db = make_db(CalibChoice.CAM_IMU)
     db.streams[0] = CameraStream(0, CameraInfo("cam0", camera_model=CameraModel.UCM,
                                                resolution=(512, 512)))
@@ -222,8 +222,8 @@ def test_kalibr_camchain_view_ucm(tmp_path):
     rid = mgr.save(db, path)
     view = tmp_path / "view.yaml"
     export_kalibr_camchain(mgr, path, rid, view)
-    a = yaml.safe_load(chain.read_text())["cam0"]
-    b = yaml.safe_load(view.read_text())["cam0"]
+    a = yaml.safe_load(chain.read_text(encoding="utf-8"))["cam0"]
+    b = yaml.safe_load(view.read_text(encoding="utf-8"))["cam0"]
     assert (a["camera_model"], a["distortion_model"]) == ("omni", "none")
     for k in ("camera_model", "distortion_model", "intrinsics", "distortion_coeffs"):
         assert a[k] == b[k], k

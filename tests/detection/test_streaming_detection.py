@@ -64,7 +64,7 @@ def _create_euroc_dir(cam_dir, n=5, dt_ns=100_000_000):
     cam_dir = Path(cam_dir)
     data_dir = cam_dir / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    with open(cam_dir / "data.csv", "w") as f:
+    with open(cam_dir / "data.csv", "w", encoding="utf-8") as f:
         f.write("#timestamp [ns],filename\n")
         for i in range(n):
             ts = 1_000_000_000 + i * dt_ns

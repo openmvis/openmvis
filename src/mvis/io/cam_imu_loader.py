@@ -88,6 +88,18 @@ def _schema_cache_dir(cache_dir, version=None):
     return os.path.join(cache_dir, f"schema{version}") if version >= 4 else cache_dir
 
 
+def _link_dir(target, link):
+    """Symlink the folder `link` to `target`. Windows without the symlink privilege
+    (no Developer Mode or admin) gets a directory junction, which needs none."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        _winapi.CreateJunction(target, link)
+
+
 def _seed_from_older_cache(cache_dir, folder, name):
     """Copy the newest older-schema file of this capture into ``folder`` when
     it has none, so a schema bump costs a copy and not a new detection pass.
@@ -111,7 +123,7 @@ def _seed_from_older_cache(cache_dir, folder, name):
             os.replace(tmp, dst)                       # atomic: a parallel run sees all or nothing
             if os.path.isdir(src_base + ".mvisdb.thumbs") and not os.path.lexists(
                     dst + ".thumbs"):
-                os.symlink(os.path.abspath(src_base + ".mvisdb.thumbs"), dst + ".thumbs")
+                _link_dir(os.path.abspath(src_base + ".mvisdb.thumbs"), dst + ".thumbs")
             logger.info("capture file copied from %s", src_base + ".mvisdb")
         except (OSError, sqlite3.Error) as e:
             logger.warning("could not copy the older capture file %s: %s", src_base, e)
@@ -172,7 +184,7 @@ def _euroc_rows(mav0_dir, cam_subdir):
     import csv
     ddir = os.path.join(mav0_dir, cam_subdir, "data")
     out = []
-    with open(os.path.join(mav0_dir, cam_subdir, "data.csv")) as f:
+    with open(os.path.join(mav0_dir, cam_subdir, "data.csv"), encoding="utf-8") as f:
         for row in csv.reader(f):
             if row and not row[0].startswith("#"):
                 out.append((int(row[0]), os.path.join(ddir, row[1].strip())))
@@ -181,6 +193,18 @@ def _euroc_rows(mav0_dir, cam_subdir):
 
 def _edge_on(board) -> bool:
     return getattr(board, "edge_views", None) is not None
+
+
+def _fit_filtered(board, frames_by_cam, init_models, topics, min_obs):
+    """The frames the solve uses: the board-fit filter on cameras without edge views
+    (`fisheye_edge.fit_filter`). The cache and the stream store keep the plain detections."""
+    from mvis.detection.fisheye_edge.fit_filter import filter_frames
+    return filter_frames(board, frames_by_cam, init_models, topics, min_obs)
+
+
+def _log_fit(board) -> None:
+    if _edge_on(board):
+        board.edge_views.log_fit()       # single-core detection: what the board-fit filter dropped
 
 
 def _prepare_edge_euroc(board, mav0_dir, cam_subdirs, init_models):
@@ -389,16 +413,18 @@ def load_ros1(bag_path, cam_topics, imu_topics, board, t0=0.0, window=1e9,
                     raw_by_cam[cid].append(f)
                 if len(f.observations) >= min_obs:
                     frames_by_cam[cid].append(f)
+        _log_fit(board)
         if store is not None:
             for cid, tp in enumerate(cam_topics):
                 store.put(bag_path, tp, board, raw_by_cam[cid],
                           frames_read=read_by_cam[cid], lo=lo, hi=hi)
 
+    used = _fit_filtered(board, frames_by_cam, init_models, cam_topics, min_obs)
     cams = []
     for c, tp in enumerate(cam_topics):
-        t_cam, ids_list, uv_list = frames_to_arrays(frames_by_cam.get(c, []))
+        t_cam, ids_list, uv_list = frames_to_arrays(used.get(c, []))
         cams.append(dict(topic=tp, t_cam=t_cam, ids_list=ids_list, uv_list=uv_list,
-                         frames=frames_by_cam.get(c, []),
+                         frames=used.get(c, []),
                          thumb_dir=_thumbs_for(_thumb_dir(cache), c),
                          cache_path=(str(getattr(cache, "_path", "")) or None
                                      if cache is not None else None)))
@@ -426,7 +452,7 @@ def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
     # window origin from first cam stamp
     first = None
     for cs in cam_subdirs:
-        for row in csv.reader(open(os.path.join(mav0_dir, cs, "data.csv"))):
+        for row in csv.reader(open(os.path.join(mav0_dir, cs, "data.csv"), encoding="utf-8")):
             if row and not row[0].startswith("#"):
                 first = int(row[0]) * 1e-9; break
         if first is not None:
@@ -447,6 +473,20 @@ def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
     fresh_detect = False
     if cache is not None and cache.is_valid(sig, {}):
         frames_by_cam, _hist, _sz = cache.load(sig, {})
+    # Shared per-stream store: detections another run (camera-only included) made of
+    # these camera folders, filtered to this window and min_obs. Every camera or none.
+    store = _stream_store(cache_dir)
+    from mvis.io.stream_store import EUROC_TOPIC
+    if frames_by_cam is None and store is not None:
+        got = {}
+        for cid, cs in enumerate(cam_subdirs):
+            got[cid] = store.get(os.path.join(mav0_dir, cs), EUROC_TOPIC, board, camera_id=cid,
+                                 lo=lo, hi=hi, min_obs=min_obs)
+            if got[cid] is None:
+                break
+        else:
+            frames_by_cam, fresh_detect = got, cache is not None
+            logger.warning("thumbnails not available: detections from shared store")
     if frames_by_cam is None:
         from mvis.io.detect_pool import resolve_workers
         workers = resolve_workers(board)
@@ -461,7 +501,7 @@ def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
         for cid, cs in enumerate(cam_subdirs):
             frames_by_cam[cid] = []
             ddir = os.path.join(mav0_dir, cs, "data")
-            for row in csv.reader(open(os.path.join(mav0_dir, cs, "data.csv"))):
+            for row in csv.reader(open(os.path.join(mav0_dir, cs, "data.csv"), encoding="utf-8")):
                 if not row or row[0].startswith("#"):
                     continue
                 t = int(row[0]) * 1e-9
@@ -475,12 +515,14 @@ def load_euroc(mav0_dir, cam_subdirs, imu_subdirs, board, t0=0.0, window=1e9,
                 thumb(cid, img, f)
                 if len(f.observations) >= min_obs:
                     frames_by_cam[cid].append(f)
+    _log_fit(board)
 
+    used = _fit_filtered(board, frames_by_cam, init_models, cam_subdirs, min_obs)
     cams = []
     for cid, cs in enumerate(cam_subdirs):
-        t_cam, ids_list, uv_list = frames_to_arrays(frames_by_cam.get(cid, []))
+        t_cam, ids_list, uv_list = frames_to_arrays(used.get(cid, []))
         cams.append(dict(topic=cs, t_cam=t_cam, ids_list=ids_list, uv_list=uv_list,
-                         frames=frames_by_cam.get(cid, []),
+                         frames=used.get(cid, []),
                          thumb_dir=_thumbs_for(_thumb_dir(cache), cid),
                          cache_path=(str(getattr(cache, "_path", "")) or None
                                      if cache is not None else None)))

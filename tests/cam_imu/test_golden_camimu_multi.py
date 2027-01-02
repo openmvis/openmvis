@@ -92,12 +92,19 @@ RTOL = 1e-9             # ... and relative tolerance
 FLOOR_MULT = 10.0       # amendment 3: tolerance = multiple of the measured noise floor
 # The floor is measured on the machine that took the golden. Another CPU rounds differently
 # (seen on CI: err_init differs by 1.5e-8 relative, rms_pre by 3e-7), so CI gets these instead.
+# Windows gets them too: conda-forge's GTSAM/BLAS build rounds like another machine
+# (err_init 1.2e-8 relative, poses 9e-10, corner_px 4e-8 on a Ryzen 7940H).
 OTHER_MACHINE_ATOL = 1e-6
 OTHER_MACHINE_RTOL = 1e-7
 GOLDEN_THREADS = 1      # BLAS threads the golden is taken with (the bitwise setting)
 N_STATES = 168          # 5.6 s at 30 Hz
 _FLOOR_PREFIX = "floor__"
 _META_PREFIX = "meta__"
+
+
+def _other_machine() -> bool:
+    """CI and Windows round differently from the machine that took the golden."""
+    return bool(os.environ.get("CI")) or os.name == "nt"
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +313,7 @@ def compare_to_golden(out, golden, exact):
             continue
         floor = np.asarray(golden[_FLOOR_PREFIX + k])[m] if _FLOOR_PREFIX + k in golden else 0.0
         allowed = np.maximum(ATOL + RTOL * np.abs(B[m]), FLOOR_MULT * floor)
-        if os.environ.get("CI"):
+        if _other_machine():
             allowed = np.maximum(allowed, OTHER_MACHINE_ATOL + OTHER_MACHINE_RTOL * np.abs(B[m]))
         if np.any(d > allowed):
             i = int(np.argmax(d - allowed))
@@ -395,14 +402,21 @@ def _regen(path, linearized, wall_budget=120.0):
     assert wall < wall_budget, f"golden sim took {wall:.1f} s (budget {wall_budget:.0f} s)"
 
 
-def test_other_machine_allowance_applies_only_on_ci(monkeypatch):
+def test_other_machine_allowance_applies_only_off_the_golden_machine(monkeypatch):
     golden = {"x": np.array([1e8]), _FLOOR_PREFIX + "x": np.array([0.0])}
     near, far = {"x": np.array([1e8 + 3.0])}, {"x": np.array([1e8 + 100.0])}
-    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(f"{__name__}._other_machine", lambda: False)
     assert compare_to_golden(near, golden, False)           # this machine stays strict
-    monkeypatch.setenv("CI", "true")
+    monkeypatch.setattr(f"{__name__}._other_machine", lambda: True)
     assert not compare_to_golden(near, golden, False)       # rounding on another CPU
     assert compare_to_golden(far, golden, False)            # a real change still fails
+
+
+def test_ci_and_windows_count_as_other_machines(monkeypatch):
+    monkeypatch.setenv("CI", "true")
+    assert _other_machine()
+    monkeypatch.delenv("CI")
+    assert _other_machine() == (os.name == "nt")
 
 
 @pytest.mark.parametrize("linearized", [False, True], ids=["exact", "linearized"])

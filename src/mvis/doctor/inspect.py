@@ -186,7 +186,7 @@ def inspect_ros1(path: str, rep: Report):
 
 def _csv_stamps(p):
     out = []
-    with open(p) as f:
+    with open(p, encoding="utf-8") as f:
         for row in csv.reader(f):
             if row and not row[0].startswith("#"):
                 out.append(row)

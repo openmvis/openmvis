@@ -15,12 +15,15 @@
 #
 # SPDX-FileCopyrightText: 2026 Yulin Yang <contact@openmvis.com>
 # SPDX-License-Identifier: GPL-3.0-only
-"""Fisheye edge views: AprilGrid detection at the rim of fisheye cameras (75-100+ deg
-off-axis), where the native detector misses or mislocates tags.
+"""Fisheye edge views: board detection at the rim of fisheye cameras (75-100+ deg
+off-axis), where the native detector misses or mislocates points. Every board with a fixed
+geometry (AprilGrid, chessboard, ArUco, ChArUco, circle grid, coded dot board) takes them:
+AprilGrid in groups of 4 corners per tag, the others one point at a time
+(`detection.edge_views_mixin`).
 
-Per frame and camera: native passes (one per large-image threshold), then virtual pinhole
-views rendered around the rim, gated cheaply, detected in full only where a tag shows up,
-and merged with the native tags by `choose.choose`. Corners map back through the same
+Per frame and camera: native passes (AprilGrid: one per large-image threshold), then virtual
+pinhole views rendered around the rim, gated cheaply, detected in full only where the board
+shows up, and merged with the native points by `choose.choose`. Corners map back through the same
 camera model, so the round trip is exact. Configured under `board.detection.edge_views`
 (see `config.DEFAULTS` and doc/fisheye_edge_views.md); off by default.
 
@@ -29,6 +32,6 @@ camera model, so the round trip is exact. Configured under `board.detection.edge
 * `choose`: merge rules (angle units)
 * `config`: defaults, the `l2pro` preset, per-camera resolution, the cache-key signature
 * `detector`: the per-frame pipeline for one camera
-* `runtime`: the state an AprilTagBoard carries (resolved cameras, per-process detectors)
+* `runtime`: the state a board carries (resolved cameras, per-process detectors)
 * `two_pass`: camera-only runs: plain pass, solve, edge pass from the solved models
 """

@@ -392,9 +392,9 @@ def test_yaml_round_trip_restores_the_in_memory_shape(tmp_path):
     back = _result_from_yaml(p)
     assert back.corner_accounting == r.corner_accounting
     assert "ALARM" in "".join(_corner_accounting_rows(back))
-    doc = yaml.safe_load(p.read_text())
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
     doc.pop("corner_accounting")
-    p.write_text(yaml.safe_dump(doc))
+    p.write_text(yaml.safe_dump(doc), encoding="utf-8")
     assert _result_from_yaml(p).corner_accounting is None         # an older file
 
 

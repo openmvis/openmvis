@@ -35,9 +35,9 @@ import time
 
 from mvis.core.config_parser import load_yaml
 from mvis.core.gravity import DEFAULT_HINT
+from mvis.boards.check import validate_board
 from mvis.doctor.findings import Finding
 
-TAG_FAMILIES = {"t36h11", "t36h11b1"}
 MODES = {"cam", "cam-imu"}
 
 
@@ -133,7 +133,7 @@ def _check_install(mvis_file: str, version: str, cwd: str) -> list:
                        f" but cwd is {cwd}: another checkout/worktree? set PYTHONPATH=<repo>/src")))
     try:
         sha = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],
-                             capture_output=True, text=True, check=True).stdout.strip()
+                             capture_output=True, text=True, check=True, encoding="utf-8", errors="replace").stdout.strip()
         out.append(Finding("env.git_sha", "mvis", "pass", sha))
     except Exception:                           # noqa: BLE001
         out.append(Finding("env.git_sha", "mvis", "warn", "not a git checkout"))
@@ -254,46 +254,6 @@ def smoke_solve(seed: int = 0) -> Finding:
                        f"synthetic camera solve crashed: {type(e).__name__}: {e}")
 
 
-def _check_charuco(bc) -> list:
-    """ChArUco board block: a known dictionary with room for the board's markers, sizes
-    in metres, marker inside the square. rows/cols count squares (not inner corners)."""
-    from mvis.detection.charuco_board import dictionary_problem
-    out = []
-    name = bc.aruco_dict
-    problem = dictionary_problem(name, bc.rows, bc.cols)
-    if problem:
-        out.append(Finding("board.aruco_dict", "board", "fail", problem))
-    if not 0.002 < bc.square_size < 1.0:
-        out.append(Finding("board.square_size", "board", "fail",
-                           f"square_size {bc.square_size} must be in metres"))
-    if not 0 < bc.marker_size < bc.square_size:
-        out.append(Finding("board.marker_size", "board", "fail",
-                           f"marker_size {bc.marker_size} must be in (0, square_size)"))
-    out.append(Finding("board.charuco_layout", "board", "pass",
-                       f"ChArUco {bc.rows} x {bc.cols} squares = "
-                       f"{(bc.rows - 1) * (bc.cols - 1)} inner corners, {name}"))
-    return out
-
-
-def _check_dotboard(bc) -> list:
-    """Dot board block (OpenCV asymmetric circles grid): odd rows, sizes in metres."""
-    out = []
-    if bc.rows < 3 or bc.cols < 3 or bc.rows % 2 == 0:
-        out.append(Finding("board.dot_layout", "board", "fail",
-                           f"dot board {bc.rows} rows x {bc.cols} dots: needs at least 3 x 3 "
-                           "and an odd row count"))
-    if not 0.002 < bc.square_size < 1.0:
-        out.append(Finding("board.square_size", "board", "fail",
-                           f"square_size {bc.square_size} must be in metres"))
-    if not 0 <= bc.dot_diameter < bc.square_size:
-        out.append(Finding("board.dot_diameter", "board", "fail",
-                           f"dot_diameter {bc.dot_diameter} must be in [0, square_size)"))
-    if not out:
-        out.append(Finding("board.dot_layout", "board", "pass",
-                           f"dot board {bc.rows} rows x {bc.cols} dots = {bc.rows * bc.cols} points"))
-    return out
-
-
 def _check_detection(cfg, mode) -> list:
     """board.detection: large_image_threshold, fast_paths, workers and the fisheye
     edge_views block (keys, preset, models, camera keys against the run's cameras)."""
@@ -372,27 +332,7 @@ def check_config(path: str) -> list:
         elif "removed key" in m:
             out.append(Finding("config.removed_key", "config", "warn", m))
 
-    b = raw.get("board") or {}
-    if b.get("board_type", "chessboard") == "apriltag":
-        fam = b.get("tag_family")
-        if fam is None:
-            out.append(Finding("board.tag_family", "board", "warn",
-                               "tag_family not set; default t36h11 (Kalibr 2-bit border)"))
-        elif fam not in TAG_FAMILIES:
-            out.append(Finding("board.tag_family", "board", "fail",
-                               f"tag_family {fam!r} not in {sorted(TAG_FAMILIES)}"))
-        sp = b.get("tag_spacing")
-        if sp is not None and not (0.0 < sp < 1.0):
-            out.append(Finding("board.tag_spacing", "board", "fail",
-                               f"tag_spacing {sp} must be a ratio (gap/tag size), not metres or mm"))
-        ts = b.get("tag_size")
-        if ts is not None and not (0.005 < ts < 1.0):
-            out.append(Finding("board.tag_size", "board", "fail",
-                               f"tag_size {ts} must be in metres"))
-    elif b.get("board_type") == "charuco":
-        out += _check_charuco(cfg.board)
-    elif b.get("board_type") == "dotboard":
-        out += _check_dotboard(cfg.board)
+    out += validate_board(cfg.board, raw.get("board") or {})
     out += _check_detection(cfg, mode)
 
     if mode == "cam-imu":

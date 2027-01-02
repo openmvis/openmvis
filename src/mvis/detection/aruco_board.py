@@ -22,6 +22,7 @@ import logging
 import numpy as np
 
 from mvis.detection.board import Board, LazyDetector, scaled_to_original
+from mvis.detection.edge_views_mixin import EdgeViewsMixin
 from mvis.core.types import Observation
 
 logger = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ def aruco_detector(aruco_dict: str, refine_subpixel: bool = False):
     return aruco.ArucoDetector(aruco.getPredefinedDictionary(dict_id), params)
 
 
-class ArucoBoard(LazyDetector, Board):
+class ArucoBoard(EdgeViewsMixin, LazyDetector, Board):
     """ArUco marker board detection using OpenCV.
 
     Requires opencv-contrib-python: pip install opencv-contrib-python

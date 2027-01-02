@@ -33,10 +33,10 @@ def _pose(rotvec, p_m):
 
 
 def _write_run(tmp_path, calib, status="ok"):
-    (tmp_path / "calibration.json").write_text(json.dumps({"value0": calib}))
+    (tmp_path / "calibration.json").write_text(json.dumps({"value0": calib}), encoding="utf-8")
     summary = {"status": status, "phases": [{"name": "full", "reason": "converged", "iterations": 5,
                                              "mean_reprojection": 0.12}]}
-    (tmp_path / "basalt_status.json").write_text(json.dumps({"status": status, "summary": summary}))
+    (tmp_path / "basalt_status.json").write_text(json.dumps({"status": status, "summary": summary}), encoding="utf-8")
     return str(tmp_path)
 
 

@@ -68,7 +68,7 @@ def physical_cores() -> int:
     try:                                   # Linux
         seen = set()
         phys = None
-        with open("/proc/cpuinfo") as f:
+        with open("/proc/cpuinfo", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("physical id"):
                     phys = line.split(":")[1].strip()
@@ -98,15 +98,20 @@ def auto_workers(per_worker: int = 700 << 20, shared: int = 0) -> int:
     return max(1, min(physical_cores(), cap))
 
 
+WORKERS_ENV = "MVIS_DETECT_WORKERS"
+
+
 def resolve_workers(board) -> int:
     """Worker processes for this board's detection: ``board.detection.workers`` (an int,
-    ``auto`` = physical cores capped by RAM, 0 = serial); unset = serial, or ``auto`` when
-    edge views are on for some camera."""
+    ``auto`` = physical cores capped by RAM, 0 = serial); unset = the ``MVIS_DETECT_WORKERS``
+    environment variable, else ``auto``. Pool output equals serial detection, so this changes
+    speed only. A runner that starts several MVIS processes at once sets the variable to its
+    share of the cores (``regression.runner``); the test suite sets 0."""
     spec = getattr(board, "detect_workers", None)
     edge = getattr(board, "edge_views", None)
     edge_on = edge is not None and any(c.enabled for c in edge.cams.values())
     if spec is None:
-        spec = "auto" if edge_on else 0
+        spec = os.environ.get(WORKERS_ENV, "auto")
     if isinstance(spec, str) and spec.strip().lower() == "auto":
         return auto_workers(shared=edge.map_bytes() if edge_on else 0)
     try:
@@ -252,12 +257,17 @@ class _Progress:
         self.stage: dict = {}
         self.rss = 0.0
         self.next = every
+        self.fit: dict = {}            # camera -> [tags kept, tags the board-fit filter dropped]
 
     def add(self, results, rss: float = 0.0):
         for r in results:
             self.n += 1
             for k, v in r[5].get("t", {}).items():
                 self.stage[k] = self.stage.get(k, 0.0) + v
+            if "fit_dropped" in r[5]:
+                f = self.fit.setdefault(r[0], [0, 0])
+                f[0] += r[5].get("kept", 0)
+                f[1] += r[5]["fit_dropped"] + r[5].get("fit_none_dropped", 0)
         self.rss = max(self.rss, rss)
         if self.every and self.n >= self.next:
             self.next += self.every
@@ -274,6 +284,9 @@ class _Progress:
         logger.info(f"  detect pool: {'done ' if final else ''}{self.n}{tot} frames, {dt:.0f} s, "
                     f"{fps:.2f} frames/s{eta} | ms per frame on one core: {ms} | "
                     f"peak RSS per worker {self.rss:.0f} MB")
+        if final:
+            from mvis.detection.fisheye_edge.runtime import log_fit
+            log_fit(self.fit)
 
 
 def _bounded(ex, fn, items, window):
@@ -337,5 +350,5 @@ def write_thumb_index(thumb_dir, stamps: dict) -> None:
     for cid, ts in stamps.items():
         d = os.path.join(str(thumb_dir), f"cam{cid}")
         os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, THUMB_INDEX_NAME), "w") as f:
+        with open(os.path.join(d, THUMB_INDEX_NAME), "w", encoding="utf-8") as f:
             f.writelines(f"{i},{t:.9f}\n" for i, t in enumerate(ts))

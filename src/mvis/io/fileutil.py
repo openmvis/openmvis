@@ -39,6 +39,6 @@ def write_json(path, data, *, indent=1, sort_keys=False) -> Path:
     the parent folders. Returns the path."""
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w") as f:
+    with open(out, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=indent, sort_keys=sort_keys)
     return out

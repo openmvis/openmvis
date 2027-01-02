@@ -110,7 +110,7 @@ def test_domain_mask_and_local_scale():
 def test_l2pro_views_match_reference():
     """Rotation, focal, size and full-map samples of the 16 l2pro views equal the reference
     detector's (recorded from l2_calib/edge_views.make_views)."""
-    ref = json.loads(VIEWS.read_text())
+    ref = json.loads(VIEWS.read_text(encoding="utf-8"))
     cam = C.resolve(C.load({"enabled": True, "preset": "l2pro"}), 0, 4000, 3000)
     assert cam.lits == (2000.0, 1000.0) and cam.native_max_scale == 1.0
     assert cam.choose.confirm_px == 1.5 and cam.choose.centre_px == 300.0

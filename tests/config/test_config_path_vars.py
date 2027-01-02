@@ -55,7 +55,7 @@ def test_cam_imu_config_expands_paths(tmp_path, monkeypatch):
     monkeypatch.setenv("MVIS_DATASETS", "/data")
     p = tmp_path / "c.yaml"
     p.write_text("input:\n  format: euroc\n  path: ${MVIS_DATASETS}/tum_vi/mav0\n"
-                 "camera_input:\n  path: ~/cam.yaml\n")
+                 "camera_input:\n  path: ~/cam.yaml\n", encoding="utf-8")
     cfg = CamImuRunConfig.from_yaml(str(p))
     assert cfg.input.path == "/data/tum_vi/mav0"
     assert cfg.camera_input.path == f"{HOME}/cam.yaml"
@@ -64,7 +64,7 @@ def test_cam_imu_config_expands_paths(tmp_path, monkeypatch):
 def test_cam_run_config_expands_source_path(tmp_path, monkeypatch):
     monkeypatch.setenv("MVIS_DATASETS", "/data")
     p = tmp_path / "c.yaml"
-    p.write_text("input:\n  cameras:\n  - camera_id: 0\n    source_path: ${MVIS_DATASETS}/v.bag\n")
+    p.write_text("input:\n  cameras:\n  - camera_id: 0\n    source_path: ${MVIS_DATASETS}/v.bag\n", encoding="utf-8")
     cfg = CamRunConfig.from_yaml(str(p))
     assert cfg.input.cameras[0].source_path == "/data/v.bag"
 
@@ -74,5 +74,5 @@ def test_doctor_checks_the_expanded_path(tmp_path, monkeypatch):
     monkeypatch.setenv("MVIS_DATASETS", str(tmp_path))
     p = tmp_path / "c.yaml"
     p.write_text("mode: cam\ninput:\n  cameras:\n  - camera_id: 0\n"
-                 "    source_type: folder\n    source_path: ${MVIS_DATASETS}/frames\n")
+                 "    source_type: folder\n    source_path: ${MVIS_DATASETS}/frames\n", encoding="utf-8")
     assert not [f for f in check_config(str(p)) if f.id == "camera.source_path"]

@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
 def _module_source(name: str) -> str:
     return (resources.files("mvis.datasets.converters")
-            .joinpath(f"{name}.py").read_text())
+            .joinpath(f"{name}.py").read_text(encoding="utf-8"))
 
 
 def embedded_module_body(name: str) -> str:
@@ -209,9 +209,9 @@ def export_standalone_recipes(output_dir: str | Path) -> list[Path]:
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     script = output_dir / "convert.py"
-    script.write_text(build_standalone_convert_script())
+    script.write_text(build_standalone_convert_script(), encoding="utf-8")
     manifest = output_dir / "conversion_manifest.json"
-    manifest.write_text(build_conversion_manifest())
+    manifest.write_text(build_conversion_manifest(), encoding="utf-8")
     sources = output_dir / "SOURCES.md"
-    sources.write_text(build_sources_markdown())
+    sources.write_text(build_sources_markdown(), encoding="utf-8")
     return [script, manifest, sources]

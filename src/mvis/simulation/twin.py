@@ -306,7 +306,7 @@ def capture(config_path, name, sigma_px=0.0, imu_noise=None, work_dir="results/t
     cfg.output.path = os.path.join(work_dir, "cam_imu.json")
     cfg.output.save_mvisdb = False      # this solve is the twin's source already; no extra file
     os.makedirs(os.path.dirname(cfg.output.path), exist_ok=True)
-    with open(config_path) as f:
+    with open(config_path, encoding="utf-8") as f:
         cfg._source_yaml = f.read()
     if vision_pose is not None:
         cfg.solve = dataclasses.replace(cfg.solve, vision_pose=vision_pose)

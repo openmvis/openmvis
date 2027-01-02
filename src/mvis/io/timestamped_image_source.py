@@ -44,7 +44,7 @@ class TimestampedImageSource(DataSource):
         self._camera_id = camera_id
         self._entries: list[tuple[str, float]] = []
 
-        with open(timestamp_file) as f:
+        with open(timestamp_file, encoding="utf-8") as f:
             reader = csv.reader(f)
             for row in reader:
                 if len(row) >= 2:

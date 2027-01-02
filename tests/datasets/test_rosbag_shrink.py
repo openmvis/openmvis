@@ -292,7 +292,7 @@ def test_sidecar_records_source_and_result(source, tmp_path):
     import hashlib
     out = tmp_path / "lite.bag"
     info = shrink_rosbag(source, out, window=WINDOW, margin=0.25, rate=10.0, topic_rates={MONO: 4.0})
-    assert json.loads((tmp_path / "lite.bag.shrink.json").read_text()) == info
+    assert json.loads((tmp_path / "lite.bag.shrink.json").read_text(encoding="utf-8")) == info
     assert info["source"] == {"name": source.name, "size_bytes": source.stat().st_size,
                               "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
     assert info["output"] == {"name": "lite.bag", "size_bytes": out.stat().st_size}
@@ -320,7 +320,7 @@ def test_cli_shrink(source, tmp_path, capsys):
                    "--topic-rate", f"{LEFT}=4", "--topic-rate", f"{RIGHT}=4", "--codec", "png",
                    "--png-level", "1", "--no-hash"])
     assert args.func(args) == 0
-    info = json.loads((tmp_path / "cli.bag.shrink.json").read_text())
+    info = json.loads((tmp_path / "cli.bag.shrink.json").read_text(encoding="utf-8"))
     assert info["window"] == list(WINDOW) and info["margin"] == 0.1 and info["codec"] == "png"
     assert info["png_level"] == 1 and info["source"]["sha256"] is None
     assert {t: v["rate_hz"] for t, v in info["topics"].items()} == {MONO: 10.0, LEFT: 4.0, RIGHT: 4.0}
@@ -328,7 +328,7 @@ def test_cli_shrink(source, tmp_path, capsys):
     auto = _parse(["datasets", "shrink", "--in", str(source), "--out", str(tmp_path / "auto.bag"),
                    "--window", "auto", "--segment-length", "4"])
     assert auto.func(auto) == 0
-    assert json.loads((tmp_path / "auto.bag.shrink.json").read_text())["window"] == pytest.approx(list(WINDOW))
+    assert json.loads((tmp_path / "auto.bag.shrink.json").read_text(encoding="utf-8"))["window"] == pytest.approx(list(WINDOW))
 
 
 def test_cli_shrink_needs_both_paths_and_export_recipes_keeps_its_default(source, tmp_path):
@@ -411,7 +411,7 @@ def test_sidecar_says_what_a_second_thinning_keeps(source, tmp_path, capsys):
     args = _parse(["datasets", "shrink", "--in", str(source), "--out", str(out), "--no-hash",
                    "--topic-rate", f"{LEFT}=7.5", "--topic-rate", f"{RIGHT}=7.5"])
     assert args.func(args) == 0
-    topics = json.loads((tmp_path / "lite.bag.shrink.json").read_text())["topics"]
+    topics = json.loads((tmp_path / "lite.bag.shrink.json").read_text(encoding="utf-8"))["topics"]
     lite = _image_stamps(out)
     assert topics[LEFT]["paired_with"] is None and topics[RIGHT]["paired_with"] == LEFT
     assert topics[LEFT]["rethin_keeps"] == topics[LEFT]["frames_kept"]
@@ -461,7 +461,7 @@ def test_output_has_its_final_name_only_when_complete(source, tmp_path, monkeypa
 
 def test_cli_not_a_bag_is_a_message(tmp_path):
     junk = tmp_path / "junk.bag"
-    junk.write_text("not a bag")
+    junk.write_text("not a bag", encoding="utf-8")
     for src in (junk, tmp_path):
         args = _parse(["datasets", "shrink", "--in", str(src), "--out", str(tmp_path / "x.bag")])
         with pytest.raises(SystemExit, match="mvis datasets shrink: "):
